@@ -75,7 +75,7 @@ runcmd:
       clt_ip=$(getent ahostsv4 clt-${lab_id}.${lab_domain} | awk 'NR==1{print $1}')
       srv_ip=$(getent ahostsv4 srv-${lab_id}.${lab_domain} | awk 'NR==1{print $1}')
       if [ -n "$clt_ip" ] && [ -n "$srv_ip" ]; then
-        printf '%s clt-%s\n%s srv-%s\n' "$clt_ip" "$lab_id" "$srv_ip" "$lab_id" >> /etc/hosts
+        printf '%s clt-%s\n%s srv-%s\n' "$clt_ip" "${lab_id}" "$srv_ip" "${lab_id}" >> /etc/hosts
         break
       fi
       sleep 10
