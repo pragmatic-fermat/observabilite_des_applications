@@ -66,13 +66,20 @@ write_files:
       [ -f /etc/profile.d/lab-env.sh ] && . /etc/profile.d/lab-env.sh
     path: /etc/bash.bashrc
     append: true
-  # Noms courts des deux VM du groupe, resolus localement sur chaque machine.
-  - content: |
-      ${clt_private_ip} clt-${lab_id}
-      ${srv_private_ip} srv-${lab_id}
-    path: /etc/hosts
-    append: true
 runcmd:
+  # Noms courts : les enregistrements DNS sont crees par Terraform apres
+  # les droplets. On attend qu'ils existent, puis on ecrit les deux noms
+  # courts dans /etc/hosts avec les IP publiques des FQDN.
+  - |
+    for i in $(seq 1 36); do
+      clt_ip=$(getent ahostsv4 clt-${lab_id}.${lab_domain} | awk 'NR==1{print $1}')
+      srv_ip=$(getent ahostsv4 srv-${lab_id}.${lab_domain} | awk 'NR==1{print $1}')
+      if [ -n "$clt_ip" ] && [ -n "$srv_ip" ]; then
+        printf '%s clt-%s\n%s srv-%s\n' "$clt_ip" "$lab_id" "$srv_ip" "$lab_id" >> /etc/hosts
+        break
+      fi
+      sleep 10
+    done
   # Acces SSH root par mot de passe (maintenance d'urgence).
   - ufw disable
   - sed -i -E 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config

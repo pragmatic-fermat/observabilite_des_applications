@@ -55,10 +55,13 @@ fournis aux deux machines : une session sur `srv-N` connait `CLT_HOST`, et une
 session sur `clt-N` connait `SRV_HOST`.
 
 Les noms courts `clt-N` et `srv-N` sont aussi resolus sur chaque machine, grace
-a deux lignes ajoutees a `/etc/hosts` par cloud-init. Elles pointent vers les
-adresses privees du VPC (`10.20.N.2` pour `clt-N`, `10.20.N.3` pour `srv-N`, avec
-la plage `vpc_base_range` par defaut). Ces noms courts fonctionnent entre les
-deux VM d'un meme groupe ; depuis l'exterieur, utilisez les FQDN.
+a deux lignes ajoutees a `/etc/hosts` par cloud-init. Leur valeur est obtenue en
+interrogeant les FQDN, avec une boucle d'attente : Terraform cree les
+enregistrements DNS apres les droplets, donc ils n'existent pas encore au premier
+instant du demarrage. Les noms courts pointent ainsi vers les memes IP que les
+FQDN, sans supposer une attribution fixe d'adresses privees dans le VPC. Ils
+fonctionnent entre les deux VM d'un meme groupe ; depuis l'exterieur, utilisez
+les FQDN.
 
 Les variables d'environnement sont chargees dans les shells interactifs, y
 compris ceux du terminal web. Une commande SSH non interactive ne lit pas ces

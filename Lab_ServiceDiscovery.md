@@ -28,7 +28,7 @@ Ce schéma ne montre que l'état initial du lab, avant la section Scaling dynami
 
 ## Pre-requis
 
-Connectez-vous en SSH sur les deux machines du groupe. Les noms courts `srv-N` et `clt-N` sont résolus sur chaque VM vers les adresses privées du groupe, donc depuis `clt-N` :
+Connectez-vous en SSH sur les deux machines du groupe. Les noms courts `srv-N` et `clt-N` sont résolus sur chaque VM vers les mêmes adresses que les FQDN, donc depuis `clt-N` :
 
 ```bash
 ssh root@srv-N
