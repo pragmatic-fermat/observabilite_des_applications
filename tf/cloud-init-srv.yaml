@@ -60,6 +60,12 @@ write_files:
       [ -f /etc/profile.d/lab-env.sh ] && . /etc/profile.d/lab-env.sh
     path: /etc/bash.bashrc
     append: true
+  # Noms courts des deux VM du groupe, resolus localement sur chaque machine.
+  - content: |
+      ${clt_private_ip} clt-${lab_id}
+      ${srv_private_ip} srv-${lab_id}
+    path: /etc/hosts
+    append: true
 runcmd:
   # Acces SSH root par mot de passe (maintenance d'urgence).
   - ufw disable
