@@ -12,7 +12,7 @@
 
 ## Machines du lab
 
-Chaque participant dispose de deux VM, `clt-N` et `srv-N`, avec N le numéro de groupe. Le domaine est fourni par la variable Terraform Cloud `domain_name` : les noms complets sont `clt-N.<domain_name>` et `srv-N.<domain_name>`. Sur les VM, les variables `CLT_HOST` et `SRV_HOST` contiennent ces noms complets, et les noms courts `clt-N` et `srv-N` sont résolus localement vers les adresses privées du groupe.
+Chaque participant dispose de deux VM, `clt-N` et `srv-N`, avec N le numéro de groupe. Le domaine est fourni par la variable Terraform Cloud `domain_name` : les noms complets sont `clt-N.<domain_name>` et `srv-N.<domain_name>`. Sur les VM, les variables `CLT_HOST` et `SRV_HOST` contiennent ces noms complets, et les noms courts `clt-N` et `srv-N` sont résolus localement vers les mêmes adresses que les FQDN.
 
 Quand une commande SSH non interactive a besoin de ces variables, passez par `bash -lc` :
 
