@@ -66,11 +66,15 @@ resource "digitalocean_droplet" "clt" {
   vpc_uuid           = digitalocean_vpc.group[count.index].id
   monitoring         = "true"
   ssh_keys           = var.ssh_keys
+  # Les deux noms complets sont transmis aux deux machines : chacune doit
+  # connaitre CLT_HOST et SRV_HOST, quelle que soit son propre role.
   user_data = templatefile("${path.module}/cloud-init-clt.yaml", {
     root_password     = var.root_password
     webshell_password = var.webshell_password
     lab_domain        = var.domain_name
+    lab_id            = count.index
     clt_machine       = "clt-${count.index}"
+    srv_machine       = "srv-${count.index}"
   })
 }
 
@@ -88,6 +92,8 @@ resource "digitalocean_droplet" "srv" {
     root_password     = var.root_password
     webshell_password = var.webshell_password
     lab_domain        = var.domain_name
+    lab_id            = count.index
+    clt_machine       = "clt-${count.index}"
     srv_machine       = "srv-${count.index}"
   })
 }

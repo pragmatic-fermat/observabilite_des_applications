@@ -24,6 +24,40 @@ Chaque machine expose un terminal web sur `https://clt-N.<domaine>` et
 Le binaire `ttyd` est epingle en version 1.7.7. Caddy est installe depuis son
 depot officiel, sans epinglage de version.
 
+## Acces SSH entre clt-N et srv-N
+
+Les deux machines d'un groupe recoivent la meme paire de cles SSH, non
+personnelle et ephemere : cle privee dans `/root/.ssh/id_ed25519`, cle publique
+dans `/root/.ssh/id_ed25519.pub` et dans `/root/.ssh/authorized_keys`. Chaque
+machine peut donc joindre l'autre sans mot de passe, dans les deux sens :
+
+```bash
+ssh root@$SRV_HOST   # depuis clt-N
+ssh root@$CLT_HOST   # depuis srv-N
+```
+
+Les variables d'environnement sont ecrites par cloud-init dans
+`/etc/profile.d/lab-env.sh`, puis chargees dans les sessions bash, y compris
+celles ouvertes par le terminal web :
+
+| Variable | Valeur |
+|---|---|
+| `LAB_ID` | `N`, le numero du groupe |
+| `LAB_DOMAIN` | la valeur de la variable TFC `domain_name` |
+| `CLT_HOST` | `clt-N.<domain_name>` |
+| `SRV_HOST` | `srv-N.<domain_name>` |
+
+La variable `CLT_HOST` designe toujours `clt-N` et la variable `SRV_HOST`
+toujours `srv-N`, avec `N` le numero du groupe (de 0 a `group_count - 1`). La
+partie FQDN est la valeur de la variable Terraform Cloud `domain_name`, transmise
+au gabarit cloud-init sous le nom `lab_domain` par `main.tf`. Les deux noms sont
+fournis aux deux machines : une session sur `srv-N` connait `CLT_HOST`, et une
+session sur `clt-N` connait `SRV_HOST`.
+
+Les fichiers cloud-init restent en ASCII pur : un passage par TFC puis par l'API
+DigitalOcean a deja reencode en Latin-1 un commentaire accentue, rendant le YAML
+illisible au demarrage.
+
 ## Utilisation avec Terraform Cloud
 
 Creez un workspace relie a ce depot et indiquez `tf` comme repertoire de

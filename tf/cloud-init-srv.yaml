@@ -32,11 +32,45 @@ write_files:
       [Install]
       WantedBy=multi-user.target
     path: /etc/systemd/system/ttyd.service
+  # Cle SSH dediee aux machines du lab (non personnelle, ephemere).
+  # Permet a clt-N et srv-N de se joindre mutuellement sans mot de passe.
+  - content: |
+      -----BEGIN OPENSSH PRIVATE KEY-----
+      b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+      QyNTUxOQAAACAtscZ0UBIa27E0+idVtm3WoeBnHMGRN3eXdZmmdp/rtwAAAKjz4n0l8+J9
+      JQAAAAtzc2gtZWQyNTUxOQAAACAtscZ0UBIa27E0+idVtm3WoeBnHMGRN3eXdZmmdp/rtw
+      AAAECH5Th5XrgV+WsLz37DFYtE1DkQKCCNA6AcQfRdE2rKGi2xxnRQEhrbsTT6J1W2bdah
+      4GccwZE3d5d1maZ2n+u3AAAAJGxhYi1pbnRlci12bUBvcGVudGVsZW1ldHJ5LWZvcm1hdG
+      lvbgE=
+      -----END OPENSSH PRIVATE KEY-----
+    path: /root/.ssh/id_ed25519
+    permissions: "0600"
+  - content: |
+      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC2xxnRQEhrbsTT6J1W2bdah4GccwZE3d5d1maZ2n+u3 lab-inter-vm@opentelemetry-lab
+    path: /root/.ssh/id_ed25519.pub
+    permissions: "0644"
+  # Variables d'environnement des labs, disponibles dans tous les terminaux.
+  - content: |
+      export LAB_ID="${lab_id}"
+      export LAB_DOMAIN="${lab_domain}"
+      export CLT_HOST="${clt_machine}.${lab_domain}"
+      export SRV_HOST="${srv_machine}.${lab_domain}"
+    path: /etc/profile.d/lab-env.sh
+  - content: |
+      [ -f /etc/profile.d/lab-env.sh ] && . /etc/profile.d/lab-env.sh
+    path: /etc/bash.bashrc
+    append: true
 runcmd:
+  # Acces SSH root par mot de passe (maintenance d'urgence).
   - ufw disable
-  - sed -i -e '/^PermitRootLogin/s/^.*$/PermitRootLogin yes/' /etc/ssh/sshd_config
-  - sed -i -e '/^PasswordAuthentication/s/^.*$/PasswordAuthentication yes/' /etc/ssh/sshd_config
-  - restart ssh
+  - sed -i -E 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+  - sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+  - grep -q '^PermitRootLogin yes' /etc/ssh/sshd_config || echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config
+  - grep -q '^PasswordAuthentication yes' /etc/ssh/sshd_config || echo 'PasswordAuthentication yes' >> /etc/ssh/sshd_config
+  - systemctl restart ssh
+  # Autorise la cle SSH inter-machines du lab.
+  - grep -q 'lab-inter-vm@opentelemetry-lab' /root/.ssh/authorized_keys 2>/dev/null || echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC2xxnRQEhrbsTT6J1W2bdah4GccwZE3d5d1maZ2n+u3 lab-inter-vm@opentelemetry-lab' >> /root/.ssh/authorized_keys
+  - chmod 600 /root/.ssh/authorized_keys
   - rm -rf /etc/update-motd.d/99-one-click
 ## Terminal web : Caddy en HTTPS devant ttyd.
   - curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
