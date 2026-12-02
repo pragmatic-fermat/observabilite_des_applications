@@ -28,7 +28,13 @@ Ce schéma ne montre que l'état initial du lab, avant la section Scaling dynami
 
 ## Pre-requis
 
-Connectez vous en SSH sur les 2 machines `srv` et `clt`
+Connectez-vous en SSH sur les deux machines du groupe. Les noms courts `srv-N` et `clt-N` sont résolus sur chaque VM vers les adresses privées du groupe, donc depuis `clt-N` :
+
+```bash
+ssh root@srv-N
+```
+
+Les noms complets sont `srv-N.<domain_name>` et `clt-N.<domain_name>`, où `<domain_name>` est la valeur de la variable Terraform Cloud `domain_name`. Depuis l'extérieur du groupe, utilisez les noms complets. Si une commande SSH non interactive a besoin de `CLT_HOST` ou de `SRV_HOST`, passez par `bash -lc` sur la machine distante.
 
 Installer docker si nécesssaire :
 ```

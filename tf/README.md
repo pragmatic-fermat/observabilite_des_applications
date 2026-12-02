@@ -54,6 +54,21 @@ au gabarit cloud-init sous le nom `lab_domain` par `main.tf`. Les deux noms sont
 fournis aux deux machines : une session sur `srv-N` connait `CLT_HOST`, et une
 session sur `clt-N` connait `SRV_HOST`.
 
+Les noms courts `clt-N` et `srv-N` sont aussi resolus sur chaque machine, grace
+a deux lignes ajoutees a `/etc/hosts` par cloud-init. Elles pointent vers les
+adresses privees du VPC (`10.20.N.2` pour `clt-N`, `10.20.N.3` pour `srv-N`, avec
+la plage `vpc_base_range` par defaut). Ces noms courts fonctionnent entre les
+deux VM d'un meme groupe ; depuis l'exterieur, utilisez les FQDN.
+
+Les variables d'environnement sont chargees dans les shells interactifs, y
+compris ceux du terminal web. Une commande SSH non interactive ne lit pas ces
+fichiers de profil : utilisez `bash -lc` cote distant quand une commande a
+besoin de `$CLT_HOST` ou de `$SRV_HOST` :
+
+```bash
+ssh root@clt-N bash -lc 'echo $SRV_HOST'
+```
+
 Les fichiers cloud-init restent en ASCII pur : un passage par TFC puis par l'API
 DigitalOcean a deja reencode en Latin-1 un commentaire accentue, rendant le YAML
 illisible au demarrage.

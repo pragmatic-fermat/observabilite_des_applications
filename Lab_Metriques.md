@@ -46,7 +46,7 @@ On utilise 2 VMs :
 - le serveur de supervision (`srv` ) sur lequel on va installer `Prometheus` et `Grafana`
 - la machine supervisée (`clt`) sur lequel on va installer `NodeExporter`
 
-**Note** : L'animateur vous a fourni les noms DNS (FQDN) des serveurs `srv` et `clt`, il suffira de les utiliser à chaque fois que vous voyez dans les labs `srv_FQDN` et `clt_FQDN`
+**Note** : les deux VM du groupe sont `clt-N` et `srv-N`, avec N le numéro de groupe. Leur nom complet est `clt-N.<domain_name>` et `srv-N.<domain_name>`, où `<domain_name>` est la valeur de la variable Terraform Cloud `domain_name`. Sur les VM, les variables `CLT_HOST` et `SRV_HOST` contiennent déjà ces noms complets, et les noms courts `clt-N` et `srv-N` sont résolus localement. Remplacez `clt_FQDN` et `srv_FQDN` dans les labs par ces valeurs.
 
 # NodeExporter/Prometheus/Grafana
 
@@ -205,11 +205,13 @@ Naviguez sur la page NodeExporter : `http://clt_FQDN:9100/metrics`
 
 **Sur le serveur Prometheus, c-a-d `srv`**,
 
-Tout d'abord créez la variable CLT avec la véritable valeur de `clt_FQDN` :
+Tout d'abord créez la variable `CLT` avec le FQDN de la machine `clt`, c'est-à-dire `clt-N.<domain_name>`, disponible dans `$CLT_HOST` sur la VM :
 
 ```bash
-CLT=clt_FQDN
+CLT=$CLT_HOST
 ```
+
+Si vous êtes sur une autre machine, utilisez directement `CLT=clt-N.<domain_name>` avec N le numéro de groupe et `<domain_name>` la valeur de la variable Terraform Cloud `domain_name`.
 
 Puis, grâce à la commande suivante, ajoutons (avec interpolation) en fin de fichier ```/home/prometheus/prometheus.yml``` ceci  :
 

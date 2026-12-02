@@ -73,6 +73,8 @@ resource "digitalocean_droplet" "clt" {
     webshell_password = var.webshell_password
     lab_domain        = var.domain_name
     lab_id            = count.index
+    clt_private_ip    = cidrhost(cidrsubnet(var.vpc_base_range, 8, count.index), 2)
+    srv_private_ip    = cidrhost(cidrsubnet(var.vpc_base_range, 8, count.index), 3)
     clt_machine       = "clt-${count.index}"
     srv_machine       = "srv-${count.index}"
   })
@@ -88,11 +90,16 @@ resource "digitalocean_droplet" "srv" {
   vpc_uuid           = digitalocean_vpc.group[count.index].id
   monitoring         = "true"
   ssh_keys           = var.ssh_keys
+  # clt-N doit exister avant srv-N : les adresses privees .2 et .3 du /24
+  # servent aux noms courts ecrits dans /etc/hosts par les deux gabarits.
+  depends_on = [digitalocean_droplet.clt]
   user_data = templatefile("${path.module}/cloud-init-srv.yaml", {
     root_password     = var.root_password
     webshell_password = var.webshell_password
     lab_domain        = var.domain_name
     lab_id            = count.index
+    clt_private_ip    = cidrhost(cidrsubnet(var.vpc_base_range, 8, count.index), 2)
+    srv_private_ip    = cidrhost(cidrsubnet(var.vpc_base_range, 8, count.index), 3)
     clt_machine       = "clt-${count.index}"
     srv_machine       = "srv-${count.index}"
   })

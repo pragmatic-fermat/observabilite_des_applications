@@ -10,6 +10,16 @@
 
 **[Option]**: [Setup Github CodeSpace](/Setup_Github_CodeSpace.md)
 
+## Machines du lab
+
+Chaque participant dispose de deux VM, `clt-N` et `srv-N`, avec N le numéro de groupe. Le domaine est fourni par la variable Terraform Cloud `domain_name` : les noms complets sont `clt-N.<domain_name>` et `srv-N.<domain_name>`. Sur les VM, les variables `CLT_HOST` et `SRV_HOST` contiennent ces noms complets, et les noms courts `clt-N` et `srv-N` sont résolus localement vers les adresses privées du groupe.
+
+Quand une commande SSH non interactive a besoin de ces variables, passez par `bash -lc` :
+
+```bash
+ssh root@clt-N bash -lc 'echo $SRV_HOST'
+```
+
 ## Comment lire les schémas
 
 Les labs contiennent des schémas [Mermaid](https://mermaid.js.org/), affichés directement dans le rendu Markdown de GitHub. VS Code et Codespaces récents les affichent aussi dans l'aperçu Markdown grâce à l'extension intégrée « Mermaid Markdown Features » (VS Code 1.121 et suivants) ; sur une version plus ancienne, une extension de prévisualisation Mermaid reste nécessaire. Je les ai placés au début des parties conceptuelles, avant les commandes, pour que le rôle de chaque composant soit lisible d'abord.
