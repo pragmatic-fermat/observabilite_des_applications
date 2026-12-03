@@ -437,7 +437,15 @@ La ligne à modifier est celle qui va contenir ``` "defaultVariant": "on" ``` :
 [..]
 ```
 
-L'application est immédiate :
+> [!IMPORTANT]
+> Le changement du ConfigMap n'est **pas** repris à chaud par cette version du chart (flagd v0.10.1 surveille le fichier, et le remplacement de symlink du volume ConfigMap n'est pas détecté). Il faut redémarrer le pod `flagd` pour qu'il relise la configuration :
+
+```bash
+kubectl rollout restart deploy/my-otel-demo-flagd
+kubectl rollout status deploy/my-otel-demo-flagd --timeout=120s
+```
+
+L'application est alors effective :
 ```
 curl -s -X POST "http://$FQDN:8080/flagservice/flagd.evaluation.v1.Service/ResolveBoolean" -d '{"flagKey":"productCatalogFailure","context":{}}' -H "Content-Type: application/json" | jq .
 ```
@@ -451,7 +459,17 @@ qui donne :
 }
 ```
 
-On constate alors que la route ```/product/OLJCESPC7Z``` est KO
+On constate alors que l'API produit répond en erreur, et que la page affiche le composant d'erreur :
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" "http://$FQDN:8080/api/products/OLJCESPC7Z"
+```
+
+```
+500
+```
+
+La page HTML ```/product/OLJCESPC7Z``` reste, elle, en 200 : c'est l'appel API fait par le frontend qui échoue, pas le rendu de la page.
 ![ko](/img/otel-ko.png)
 
 Dans le navigateur on voit la trace détaillée :
