@@ -13,6 +13,7 @@ packages:
   - wget
   - gawk
   - net-tools
+  - bind9-dnsutils
 users:
   - name: root
     lock_passwd: false
@@ -66,6 +67,59 @@ write_files:
       [ -f /etc/profile.d/lab-env.sh ] && . /etc/profile.d/lab-env.sh
     path: /etc/bash.bashrc
     append: true
+  - content: |
+      #!/bin/sh
+      # Verifie le certificat HTTPS du terminal web et relance Caddy si besoin.
+      # Seulement apres validation du FQDN par au moins deux resolveurs publics.
+      set -u
+      . /etc/profile.d/lab-env.sh
+      fqdn="$(hostname).$${LAB_DOMAIN}"
+      public_ip=$(curl -s --max-time 5 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address)
+      echo "$public_ip" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' || exit 0
+      dns_ok=0
+      for resolver in 8.8.8.8 1.1.1.1 9.9.9.9 ns1.digitalocean.com; do
+        ip=$(dig +short +time=3 +tries=1 @"$resolver" "$fqdn" A 2>/dev/null | head -1)
+        [ "$ip" = "$public_ip" ] && dns_ok=$((dns_ok + 1))
+      done
+      # En DNS-over-HTTPS, meme verification via Cloudflare (1.1.1.1) et Google.
+      for url in "https://cloudflare-dns.com/dns-query?name=$fqdn&type=A" "https://dns.google/resolve?name=$fqdn&type=A"; do
+        answer=$(curl -s --max-time 8 -H "accept: application/dns-json" "$url" 2>/dev/null)
+        echo "$answer" | grep -Fq "\"data\":\"$public_ip\"" && dns_ok=$((dns_ok + 1))
+      done
+      if echo | openssl s_client -connect 127.0.0.1:443 -servername "$fqdn" 2>/dev/null | openssl x509 -noout -checkend 86400 >/dev/null 2>&1; then
+        logger -t check-cert "certificat valide pour $fqdn, dns=$dns_ok"
+        exit 0
+      fi
+      if [ "$dns_ok" -ge 2 ]; then
+        logger -t check-cert "certificat invalide pour $fqdn, dns=$dns_ok, reload caddy"
+        systemctl reload caddy
+      else
+        logger -t check-cert "certificat invalide pour $fqdn, dns=$dns_ok, attente"
+      fi
+    path: /usr/local/sbin/check-cert.sh
+    permissions: "0700"
+  - content: |
+      [Unit]
+      Description=Verifie le certificat HTTPS du terminal web
+      After=network-online.target caddy.service
+      Wants=network-online.target
+      
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/check-cert.sh
+    path: /etc/systemd/system/check-cert.service
+  - content: |
+      [Unit]
+      Description=Controle periodique du certificat HTTPS
+      
+      [Timer]
+      OnBootSec=5min
+      OnUnitActiveSec=15min
+      Persistent=true
+      
+      [Install]
+      WantedBy=timers.target
+    path: /etc/systemd/system/check-cert.timer
 runcmd:
   # Noms courts : les enregistrements DNS sont crees par Terraform apres
   # les droplets. On attend qu'ils existent, puis on ecrit les deux noms
@@ -117,6 +171,8 @@ runcmd:
   - echo '. "$HOME/.asdf/asdf.sh"' >> /root/.bashrc
   - echo '. "$HOME/.asdf/completions/asdf.bash"' >> /root/.bashrc
   - /root/.asdf/bin/asdf plugin add nodejs https://github.com/asdf-vm/asdf-nodejs.git
+  - systemctl daemon-reload
+  - systemctl enable --now check-cert.timer
 snap:
     commands:
         00: ['install', 'yq']
