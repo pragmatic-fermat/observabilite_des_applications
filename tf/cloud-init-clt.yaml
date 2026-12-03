@@ -148,6 +148,17 @@ runcmd:
 ## Terminal web : Caddy en HTTPS devant ttyd.
   - curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   - curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt -o /etc/apt/sources.list.d/caddy-stable.list
+  # neutralise unattended-upgrades et attend le lock dpkg : au premier
+  # demarrage, unattended-upgrades peut detenir le lock et faire echouer
+  # les installations apt du cloud-init (observe sur srv-2, run du 3 dec).
+  - systemctl stop unattended-upgrades || true
+  - |
+    for i in $(seq 1 60); do
+      if ! fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1; then
+        break
+      fi
+      sleep 5
+    done
   - apt-get update
   - DEBIAN_FRONTEND=noninteractive apt-get install -y caddy
   - |
