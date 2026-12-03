@@ -7,9 +7,10 @@ Ce dossier decrit les machines des labs sur DigitalOcean : un couple `clt-N` /
 
 Pour chaque numero N de 0 a `group_count - 1` :
 
-- un droplet `clt-N` (machine cliente) et un droplet `srv-N` (machine serveur, qui porte aussi le cluster kind du lab logs), initialises par `cloud-init-clt.yaml` et `cloud-init-srv.yaml` ;
+- un droplet `clt-N` (machine cliente) et un droplet `srv-N` (machine serveur, qui porte aussi les clusters kind des labs logs et demo), initialises par `cloud-init-clt.yaml` et `cloud-init-srv.yaml` ;
 - un VPC `vpc-N` (plage `10.20.N.0/24`, decoupee depuis `vpc_base_range`) dans lequel sont places les deux droplets du groupe : les machines d'un meme groupe se voient sur le reseau prive, les groupes restent cloisonnes entre eux ;
 - deux enregistrements DNS `clt-N` et `srv-N` dans la zone `domain_name`, avec un TTL de 60 secondes adapte aux machines ephemeres ;
+- deux CNAME pour le lab Demo OpenTelemetry, `otel-demo-N` (la boutique) et `otel-demo-collector-N` (le recepteur OTLP), pointant tous deux vers `srv-N.<domain_name>` : le trafic entre par le port 8080 publie par kind sur `srv-N`, et c'est le header `Host` qui distingue les deux routes ;
 - un tag commun (`tag_name`) et un projet DigitalOcean `training` qui regroupe les droplets (les VPC ne sont pas assignables a un projet, ils restent en dehors).
 
 ## Terminal web
