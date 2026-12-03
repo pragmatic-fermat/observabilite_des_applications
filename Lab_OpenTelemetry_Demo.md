@@ -478,4 +478,4 @@ kind delete cluster --name demo
 ```
 
 > [!NOTE]
-> `kind delete cluster --name demo` supprime uniquement le cluster de ce lab. Le nettoyage du contexte kubeconfig résiduel est optionnel : `kubectl config delete-context kind-demo` si besoin. Les CNAME `otel-demo-N` et `otel-demo-collector-N` restent dans la zone DNS : ils pointent vers `srv-N`, qui existe tant que le run Terraform n'est pas détruit.
+> `kind delete cluster --name demo` supprime uniquement le cluster de ce lab. Il retire aussi son contexte `kind-demo` du kubeconfig. Les CNAME `otel-demo-N` et `otel-demo-collector-N` restent dans la zone DNS : ils pointent vers `srv-N`, qui existe tant que le run Terraform n'est pas détruit.
