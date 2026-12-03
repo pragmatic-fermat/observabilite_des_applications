@@ -140,36 +140,53 @@ docker compose down
 
 ## Export de logs depuis K8s
 
-### Mise en place accès à K8s (piloté depuis la VM srv)
+### Mise en place du cluster Kubernetes (piloté depuis la VM srv)
 
 Pré-requis :
 
 - Créer un compte (gratuit) sur [Grafanalabs](https://grafana.com/)
+- Les outils `kubectl`, `helm` et `kind` sont déjà installés sur la VM `srv` à sa création
 
-- Obtenir un accès à un cluster k8s (fourni par l'animateur). 
-Un ingress controler de type nginx est déjà installé, mais il ne sera utilisé que dans le [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md)
+Le cluster du lab tourne sur la VM `srv` elle-même, dans Docker, via `kind` : un control-plane et un worker, pour vérifier en fin de lab qu'un DaemonSet tourne bien sur chaque nœud. La partie précédente a consommé de la RAM avec Elastic et Kibana ; reprenons à vide avant de créer le cluster :
 
-- Avoir les outils ```kubectl``` et ```helm``` installés 
-
-Sur la VM `srv`, testons :
 ```bash
+cd /home/elastic && docker compose down
+```
+
+Vérifions les outils :
+
+```bash
+kind version
 kubectl version
-helm version 
+helm version
 ```
 
-Nous devons maintenant récupérer le `kubeconfig` qui contient les creds d'accès à notre cluster.
+Créons le fichier de configuration du cluster. Le patch `taints: []` retire le taint que `kind` pose par défaut sur le control-plane : sans lui, les DaemonSets de la suite ne tourneraient que sur le worker. Le port 80 du control-plane est publié sur la VM en 8080, pour l'ingress du [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md) :
 
-Ceci peut être réalisé executant le script [init.sh](/init.sh) avec les variables `GRP_NUMBER` et `ENTROPY` fournies par l'animateur :
 ```bash
-rm -f ./init.sh
-wget https://raw.githubusercontent.com/pragmatic-fermat/observabilite_des_applications/refs/heads/main/init.sh
-chmod a+x init.sh
+cat <<EOF > /root/kind-logs.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: logs
+kubeadmConfigPatches:
+- |
+  kind: InitConfiguration
+  nodeRegistration:
+    taints: []
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 8080
+        protocol: TCP
+  - role: worker
+EOF
 ```
 
-Puis, l'animateur vous indiquera la valeur de ENTROPY
+Créons le cluster (une à deux minutes, le temps de tirer l'image du nœud) :
 
 ```bash
-./init.sh  <GRP_NUMBER> <ENTROPY>
+kind create cluster --name logs --config /root/kind-logs.yaml --wait 3m
 ```
 
 Vérifions que l'accès est OK :
@@ -181,21 +198,26 @@ kubectl cluster-info
 Ce qui doit donner :
 
 ```
-Kubernetes control plane is running at https://xxxxxxxx
-CoreDNS is running at https://xxxxxx/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+Kubernetes control plane is running at https://127.0.0.1:xxxxx
+CoreDNS is running at https://127.0.0.1:xxxxx/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+```
+
+Puis :
+
+```bash
+kubectl get nodes
+```
+
+```
+NAME                 STATUS   ROLES           AGE     VERSION
+logs-control-plane   Ready    control-plane   2m      v1.37.0
+logs-worker          Ready    <none>          2m      v1.37.0
 ```
 
 Pour note, une *cheat-sheet* des commandes kubectl est disponible [ici](https://kubernetes.io/fr/docs/reference/kubectl/cheatsheet/)
 
-
-On otbient ceci :
-```bash
-#kubectl get nodes
-NAME                   STATUS   ROLES    AGE     VERSION
-pool-8mwxj0101-bacu0   Ready    <none>   5m58s   v1.30.2
-pool-8mwxj0101-bacu1   Ready    <none>   5m57s   v1.30.2
-```
-
+> [!NOTE]
+> Ce cluster n'a pas d'ingress préinstallé, contrairement au cluster fourni jusqu'à présent. Le [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md) installera le sien à ce moment-là, en s'appuyant sur le port 8080 publié par le control-plane.
 
 ### Installation du HelmChart Grafana
 
@@ -295,6 +317,9 @@ kepler                                            2         2         2       2 
 ```
 
 ## Cleanup
-```
+```bash
 helm delete grafana-k8s-monitoring
+kind delete cluster --name logs
 ```
+
+La partie Elastic de la première moitié du lab se remonte avec `docker compose down` depuis `/home/elastic` (déjà fait en début de partie Kubernetes).
