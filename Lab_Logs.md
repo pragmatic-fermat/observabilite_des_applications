@@ -32,8 +32,15 @@ flowchart LR
 Ce schéma ne montre que le trajet des logs sur `srv`. Je laisse de côté le réglage `vm.max_map_count`, le temps de démarrage de Kibana et les écrans de recherche. La distinction à retenir est celle des deux flèches qui arrivent sur Filebeat : le module `nginx` découpe les lignes en champs, alors que `auth.log` reste une ligne de texte, ce qui explique l'écart de recherche constaté dans les captures plus bas.
 
 ### Installation de `nginx`
-```
+
+Le port 80 de la VM est déjà occupé par Caddy (le terminal web). Nous déplaçons donc `nginx` sur le port 8088, le redémarrons et générons quelques requêtes pour alimenter `access.log` et `error.log` :
+
+```bash
 apt install -y nginx
+sed -i "s/80 default_server/8088 default_server/g" /etc/nginx/sites-available/default
+systemctl restart nginx
+curl -s -o /dev/null http://127.0.0.1:8088/
+curl -s -o /dev/null http://127.0.0.1:8088/inexistant
 ```
 ### Lancement de `Elastic` et `Filebeat`
 
@@ -205,6 +212,7 @@ CoreDNS is running at https://127.0.0.1:xxxxx/api/v1/namespaces/kube-system/serv
 Puis :
 
 ```bash
+kubectl wait --for=condition=Ready nodes --all --timeout=60s
 kubectl get nodes
 ```
 
@@ -292,7 +300,7 @@ flowchart LR
   ALLOY -->|"envoi des logs"| PORTAL
 ```
 
-Ce schéma ne montre que le chemin des logs du cluster vers Grafana Cloud. Je laisse de côté les métriques, remontées par un autre DaemonSet nommé `grafana-k8s-monitoring-prometheus-node-exporter`, le déploiement Helm, le Token et les écrans de vérification du portail. La commande `kubectl get ds` en fin de lab sert à vérifier qu'un exemplaire d'Alloy tourne bien sur chaque noeud.
+Ce schéma ne montre que le chemin des logs du cluster vers Grafana Cloud. Je laisse de côté les métriques, remontées par le DaemonSet `grafana-k8s-monitoring-node-exporter` et le StatefulSet `grafana-k8s-monitoring-alloy-metrics`, le déploiement Helm, le Token et les écrans de vérification du portail. La commande `kubectl get ds` en fin de lab sert à vérifier qu'un exemplaire d'Alloy tourne bien sur chaque noeud.
 
 ## Visualisation dans `Grafana Loki`
 
@@ -313,12 +321,15 @@ Récemment, le menu a changé de nom : DRILLDOWN
 
 Pour note, les agents d'observabilité ```Alloy``` et ```NodeExporter``` sous déployés sous la forme de `DaemonSet`
 
+```bash
+kubectl get ds
 ```
- kubectl get ds        
-NAME                                              DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
-grafana-k8s-monitoring-alloy-logs                 2         2         2       2            2           kubernetes.io/os=linux   67m
-grafana-k8s-monitoring-prometheus-node-exporter   2         2         2       2            2           kubernetes.io/os=linux   67m
-kepler                                            2         2         2       2            2           kubernetes.io/os=linux   67m
+
+```
+NAME                                   DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
+grafana-k8s-monitoring-alloy-logs      2         2         2       2            2           kubernetes.io/os=linux   49s
+grafana-k8s-monitoring-kepler          2         2         2       2            2           kubernetes.io/os=linux   62s
+grafana-k8s-monitoring-node-exporter   2         2         2       2            2           kubernetes.io/os=linux   62s
 ```
 
 ## Cleanup
