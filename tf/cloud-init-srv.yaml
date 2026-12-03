@@ -33,6 +33,10 @@ write_files:
       [Install]
       WantedBy=multi-user.target
     path: /etc/systemd/system/ttyd.service
+  - content: |
+      fs.inotify.max_user_instances = 512
+      fs.inotify.max_user_watches = 524288
+    path: /etc/sysctl.d/90-inotify.conf
   # Cle SSH dediee aux machines du lab (non personnelle, ephemere).
   # Permet a clt-N et srv-N de se joindre mutuellement sans mot de passe.
   - content: |
@@ -130,6 +134,19 @@ runcmd:
     done
   # Acces SSH root par mot de passe (maintenance d'urgence).
   - ufw disable
+  # Applique les limites inotify sans attendre le prochain demarrage.
+  - sysctl --system
+  # Swap 2G, utile au cluster kind du lab logs (idempotent).
+  - swapoff /swapfile 2>/dev/null || true
+  - rm -f /swapfile
+  - fallocate -l 2G /swapfile
+  - chmod 600 /swapfile
+  - mkswap /swapfile
+  - swapon /swapfile
+  - grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  # Binaire kind epingle, pour le cluster du lab logs.
+  - curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o /usr/local/bin/kind
+  - chmod +x /usr/local/bin/kind
   - sed -i -E 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
   - sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
   - grep -q '^PermitRootLogin yes' /etc/ssh/sshd_config || echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config

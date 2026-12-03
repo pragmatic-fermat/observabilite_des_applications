@@ -32,8 +32,15 @@ flowchart LR
 Ce schéma ne montre que le trajet des logs sur `srv`. Je laisse de côté le réglage `vm.max_map_count`, le temps de démarrage de Kibana et les écrans de recherche. La distinction à retenir est celle des deux flèches qui arrivent sur Filebeat : le module `nginx` découpe les lignes en champs, alors que `auth.log` reste une ligne de texte, ce qui explique l'écart de recherche constaté dans les captures plus bas.
 
 ### Installation de `nginx`
-```
+
+Le port 80 de la VM est déjà occupé par Caddy (le terminal web). Nous déplaçons donc `nginx` sur le port 8088, le redémarrons et générons quelques requêtes pour alimenter `access.log` et `error.log` :
+
+```bash
 apt install -y nginx
+sed -i "s/80 default_server/8088 default_server/g" /etc/nginx/sites-available/default
+systemctl restart nginx
+curl -s -o /dev/null http://127.0.0.1:8088/
+curl -s -o /dev/null http://127.0.0.1:8088/inexistant
 ```
 ### Lancement de `Elastic` et `Filebeat`
 
@@ -105,7 +112,7 @@ docker compose up -d
 
 ### Interface de restitution (`Kibana`)
 
-Naviguons sur http://IP_srv:5601
+Naviguons sur `http://srv-N.<domain_name>:5601` (ou `http://IP_srv:5601`)
 
 Pendant plusieurs minutes vous aurez :
 ![kibana_wait](/img/kibana-wait.png)
@@ -135,41 +142,54 @@ Comparez la simplicité de recherche suivant le format, et la capacité de reche
 
 ```bash
 systemctl stop nginx.service
-docker compose down
+cd /home/elastic && docker compose down
 ```
 
 ## Export de logs depuis K8s
 
-### Mise en place accès à K8s (piloté depuis la VM srv)
+### Mise en place du cluster Kubernetes (piloté depuis la VM srv)
 
 Pré-requis :
 
 - Créer un compte (gratuit) sur [Grafanalabs](https://grafana.com/)
+- Les outils `kubectl`, `helm` et `kind` sont déjà installés sur la VM `srv` à sa création
 
-- Obtenir un accès à un cluster k8s (fourni par l'animateur). 
-Un ingress controler de type nginx est déjà installé, mais il ne sera utilisé que dans le [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md)
+Le cluster du lab tourne sur la VM `srv` elle-même, dans Docker, via `kind` : un control-plane et un worker, pour vérifier en fin de lab qu'un DaemonSet tourne bien sur chaque nœud. Si la stack Elastic et Kibana de la partie précédente tourne encore, arrêtons-la pour libérer la RAM :
 
-- Avoir les outils ```kubectl``` et ```helm``` installés 
-
-Sur la VM `srv`, testons :
 ```bash
-kubectl version
-helm version 
+cd /home/elastic && docker compose down
 ```
 
-Nous devons maintenant récupérer le `kubeconfig` qui contient les creds d'accès à notre cluster.
+Vérifions les outils :
 
-Ceci peut être réalisé executant le script [init.sh](/init.sh) avec les variables `GRP_NUMBER` et `ENTROPY` fournies par l'animateur :
 ```bash
-rm -f ./init.sh
-wget https://raw.githubusercontent.com/pragmatic-fermat/observabilite_des_applications/refs/heads/main/init.sh
-chmod a+x init.sh
+kind version
+kubectl version --client
+helm version
 ```
 
-Puis, l'animateur vous indiquera la valeur de ENTROPY
+Créons le fichier de configuration du cluster. Le patch `taints: []` retire le taint que `kind` pose par défaut sur le control-plane : sans lui, les DaemonSets de la suite ne tourneraient que sur le worker :
 
 ```bash
-./init.sh  <GRP_NUMBER> <ENTROPY>
+cat <<EOF > /root/kind-logs.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: logs
+kubeadmConfigPatches:
+- |
+  kind: InitConfiguration
+  nodeRegistration:
+    taints: []
+nodes:
+  - role: control-plane
+  - role: worker
+EOF
+```
+
+Créons le cluster (une à deux minutes, le temps de tirer l'image du nœud) :
+
+```bash
+kind create cluster --name logs --config /root/kind-logs.yaml --wait 3m
 ```
 
 Vérifions que l'accès est OK :
@@ -181,21 +201,24 @@ kubectl cluster-info
 Ce qui doit donner :
 
 ```
-Kubernetes control plane is running at https://xxxxxxxx
-CoreDNS is running at https://xxxxxx/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+Kubernetes control plane is running at https://127.0.0.1:xxxxx
+CoreDNS is running at https://127.0.0.1:xxxxx/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+```
+
+Puis :
+
+```bash
+kubectl wait --for=condition=Ready nodes --all --timeout=60s
+kubectl get nodes
+```
+
+```
+NAME                 STATUS   ROLES           AGE     VERSION
+logs-control-plane   Ready    control-plane   2m      v1.37.0
+logs-worker          Ready    <none>          2m      v1.37.0
 ```
 
 Pour note, une *cheat-sheet* des commandes kubectl est disponible [ici](https://kubernetes.io/fr/docs/reference/kubectl/cheatsheet/)
-
-
-On otbient ceci :
-```bash
-#kubectl get nodes
-NAME                   STATUS   ROLES    AGE     VERSION
-pool-8mwxj0101-bacu0   Ready    <none>   5m58s   v1.30.2
-pool-8mwxj0101-bacu1   Ready    <none>   5m57s   v1.30.2
-```
-
 
 ### Installation du HelmChart Grafana
 
@@ -265,7 +288,7 @@ flowchart LR
   ALLOY -->|"envoi des logs"| PORTAL
 ```
 
-Ce schéma ne montre que le chemin des logs du cluster vers Grafana Cloud. Je laisse de côté les métriques, remontées par un autre DaemonSet nommé `grafana-k8s-monitoring-prometheus-node-exporter`, le déploiement Helm, le Token et les écrans de vérification du portail. La commande `kubectl get ds` en fin de lab sert à vérifier qu'un exemplaire d'Alloy tourne bien sur chaque noeud.
+Ce schéma ne montre que le chemin des logs du cluster vers Grafana Cloud. Je laisse de côté les métriques, remontées par le DaemonSet `grafana-k8s-monitoring-node-exporter` et le StatefulSet `grafana-k8s-monitoring-alloy-metrics`, le déploiement Helm, le Token et les écrans de vérification du portail. La commande `kubectl get ds` en fin de lab sert à vérifier qu'un exemplaire d'Alloy tourne bien sur chaque noeud.
 
 ## Visualisation dans `Grafana Loki`
 
@@ -286,15 +309,21 @@ Récemment, le menu a changé de nom : DRILLDOWN
 
 Pour note, les agents d'observabilité ```Alloy``` et ```NodeExporter``` sous déployés sous la forme de `DaemonSet`
 
+```bash
+kubectl get ds
 ```
- kubectl get ds        
-NAME                                              DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
-grafana-k8s-monitoring-alloy-logs                 2         2         2       2            2           kubernetes.io/os=linux   67m
-grafana-k8s-monitoring-prometheus-node-exporter   2         2         2       2            2           kubernetes.io/os=linux   67m
-kepler                                            2         2         2       2            2           kubernetes.io/os=linux   67m
+
+```
+NAME                                   DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
+grafana-k8s-monitoring-alloy-logs      2         2         2       2            2           kubernetes.io/os=linux   49s
+grafana-k8s-monitoring-kepler          2         2         2       2            2           kubernetes.io/os=linux   62s
+grafana-k8s-monitoring-node-exporter   2         2         2       2            2           kubernetes.io/os=linux   62s
 ```
 
 ## Cleanup
-```
+```bash
 helm delete grafana-k8s-monitoring
+kind delete cluster --name logs
 ```
+
+La partie Elastic de la première moitié du lab se remonte avec `docker compose down` depuis `/home/elastic` (déjà fait en début de partie Kubernetes).
