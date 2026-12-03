@@ -82,6 +82,17 @@ runcmd:
   - ufw disable
   # Applique les limites inotify sans attendre le prochain demarrage.
   - sysctl --system
+  # Swap 2G, utile au cluster kind du lab logs (idempotent).
+  - swapoff /swapfile 2>/dev/null || true
+  - rm -f /swapfile
+  - fallocate -l 2G /swapfile
+  - chmod 600 /swapfile
+  - mkswap /swapfile
+  - swapon /swapfile
+  - grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  # Binaire kind epingle, pour le cluster du lab logs.
+  - curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o /usr/local/bin/kind
+  - chmod +x /usr/local/bin/kind
   - sed -i -E 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
   - sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
   - grep -q '^PermitRootLogin yes' /etc/ssh/sshd_config || echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config
@@ -110,17 +121,6 @@ runcmd:
   - curl -fsSL https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 -o /usr/local/bin/ttyd
   - chmod +x /usr/local/bin/ttyd
   - systemctl enable --now ttyd
-  # Swap 2G, utile au cluster kind du lab logs (idempotent).
-  - swapoff /swapfile 2>/dev/null || true
-  - rm -f /swapfile
-  - fallocate -l 2G /swapfile
-  - chmod 600 /swapfile
-  - mkswap /swapfile
-  - swapon /swapfile
-  - grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  # Binaire kind epingle, pour le cluster du lab logs.
-  - curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o /usr/local/bin/kind
-  - chmod +x /usr/local/bin/kind
 snap:
     commands:
         00: ['install', 'yq']
