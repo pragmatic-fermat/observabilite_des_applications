@@ -318,7 +318,10 @@ EOF
 
 kubectl apply -f gateway.yaml
 kubectl wait --for=condition=Programmed gateway/otel-demo --timeout=120s
+kubectl wait --for=jsonpath='{.status.parents[0].conditions[?(@.type=="ResolvedRefs")].status}'=True httproute/boutique httproute/collecteur --timeout=60s
 ```
+
+La seconde attente porte sur les routes : leur état est publié pour chaque Gateway parent (`status.parents`), d'où la forme `jsonpath`, `--for=condition=` ne les verrait pas. `ResolvedRefs` passe à `True` une fois la route acceptée et ses services trouvés.
 
 La boutique est alors servie à l'adresse `http://$FQDN:8080/`. Les chemins `/grafana/`, `/loadgen/` et `/jaeger/ui/` cités par le chart répondent `503` ici : ces composants sont désactivés dans `otel-values.yaml`, la télémétrie étant consultée dans Grafana Cloud.
 
