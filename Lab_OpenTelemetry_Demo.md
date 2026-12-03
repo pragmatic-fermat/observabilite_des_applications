@@ -44,28 +44,19 @@ Ce schéma ne montre que le chemin de la télémétrie configuré dans `otel-val
 
 Nous avons fait le choix du backend [Grafana Cloud](https://grafana.com/), mais d'autres sont possibles tels que [Datadog](https://docs.datadoghq.com/fr/opentelemetry/guide/otel_demo_to_datadog/?tab=kubernetes) ou [Dynatrace](https://www.dynatrace.com/news/blog/opentelemetry-demo-application-with-dynatrace/) pour ne citer qu'eux...
 
-En supposant que nous venons de réaliser le [Lab Logs](/Lab_Logs.md), repartons à vide (**sur le serveur**). Si le cluster kind du lab Logs tourne encore, on le supprime avec sa release de monitoring, puis on recrée un cluster dédié à ce lab : un control-plane et deux workers, sur la VM `srv` elle-même, via `kind` :
+En supposant que nous venons de réaliser le [Lab Logs](/Lab_Logs.md), repartons à vide (**sur le serveur**) : le cluster `logs` a normalement été supprimé par le cleanup de ce lab. Par sécurité, on relance sa suppression (sans effet si le cluster n'existe plus), puis on crée un cluster dédié à ce lab : un control-plane et deux workers, sur la VM `srv` elle-même, via `kind` :
 
 ```bash
-helm delete grafana-k8s-monitoring
-kind delete clusters
+kind delete cluster --name logs
 ```
 
-> [!NOTE]
-> Si le cluster du lab Logs a déjà été supprimé, `helm delete` échoue avec `release not found` : c'est sans conséquence. Dans tous les cas, `kind delete clusters` laisse la VM à vide.
-
-Créons le cluster. Le port 80 du control-plane est publié sur le port 8080 de la VM : c'est par là qu'entrera le trafic du navigateur, le port 80 et le 443 de la VM étant déjà occupés par Caddy (le terminal web). Le patch `taints: []` retire le taint du control-plane pour que les pods se répartissent sur les trois nœuds :
+Créons le cluster. Le port 80 du control-plane est publié sur le port 8080 de la VM : c'est par là qu'entrera le trafic du navigateur, le port 80 et le 443 de la VM étant déjà occupés par Caddy (le terminal web) :
 
 ```bash
 cat <<EOF > /root/kind-demo.yaml
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: demo
-kubeadmConfigPatches:
-- |
-  kind: InitConfiguration
-  nodeRegistration:
-    taints: []
 nodes:
   - role: control-plane
     extraPortMappings:
@@ -80,11 +71,11 @@ kind create cluster --name demo --config /root/kind-demo.yaml --wait 3m
 kubectl wait --for=condition=Ready nodes --all --timeout=120s
 ```
 
-Installons l'ingress `nginx`, et épinglons son controller sur le control-plane : c'est le nœud sur lequel `kind` publie le port 8080. Sans ce label, le controller peut se placer sur un worker, où personne n'écoute sur le port mappé :
+Installons l'ingress `nginx`, et épinglons son controller sur le control-plane : c'est le nœud sur lequel `kind` publie le port 8080. Sans ce label, le controller peut se placer sur un worker, où personne n'écoute sur le port mappé. Le manifeste est épinglé sur la dernière version publiée : le projet `ingress-nginx` est archivé depuis mars 2026 et ne reçoit plus de mises à jour :
 
 ```bash
 kubectl label node demo-control-plane ingress-ready=true
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
 kubectl -n ingress-nginx patch deploy ingress-nginx-controller -p '{"spec":{"template":{"spec":{"nodeSelector":{"kubernetes.io/os":"linux","ingress-ready":"true"}}}}}'
 kubectl -n ingress-nginx wait --for=condition=Ready pod -l app.kubernetes.io/component=controller --timeout=180s
 ```
@@ -113,7 +104,7 @@ Dans l'interface Grafana Cloud, créer un nouveau connecteur (on peut laisser le
 
 On crée un répertoire dédié et les variables qui seront injectées dans notre fichier de valeur Helm :
 ```
-mkdir /home/otel-demo
+mkdir -p /home/otel-demo
 cd /home/otel-demo
 FQDN="otel-demo-${LAB_ID}.${LAB_DOMAIN}" ;           # <= CNAME Terraform : la boutique
 FQDN_COLL="otel-demo-collector-${LAB_ID}.${LAB_DOMAIN}" ; # <= CNAME Terraform : le recepteur OTLP
@@ -293,14 +284,7 @@ Grafana http://localhost:8080/grafana/
 Load Generator UI http://localhost:8080/loadgen/
 Jaeger UI http://localhost:8080/jaeger/ui/
 ```
-Pas besoin de port-forward : l'ingress publie la boutique sur le FQDN du lab, via le port 8080 publié par kind sur la VM. Les URL deviennent :
-
-```
-Webstore    http://$FQDN:8080/
-Grafana     http://$FQDN:8080/grafana/
-Loadgen UI  http://$FQDN:8080/loadgen/
-Jaeger UI   http://$FQDN:8080/jaeger/ui/
-```
+Pas besoin de port-forward : l'ingress publie la boutique sur le FQDN du lab, via le port 8080 publié par kind sur la VM, à l'adresse `http://$FQDN:8080/`. Les chemins `/grafana/`, `/loadgen/` et `/jaeger/ui/` cités par le chart répondent `503` ici : ces composants sont désactivés dans `otel-values.yaml`, la télémétrie étant consultée dans Grafana Cloud.
 
 La première ouverture peut prendre une à deux minutes le temps que les images des services soient tirées sur les deux workers.
 
@@ -308,16 +292,16 @@ Visiter la boutique (`http://$FQDN:8080/`) pour générer de l'activité :
 
 ![otl-demo](/img/otel-demo.png)
 
-Vérifions le déploiement : les pods se répartissent sur les deux workers, et l'ingress expose les deux routes (boutique et collecteur) :
+Vérifions le déploiement : les pods de la démo se répartissent sur les deux workers (la répartition exacte varie d'une installation à l'autre), et l'ingress expose les deux routes (boutique et collecteur) :
 
 ```bash
-kubectl get pods -o wide | grep -oE "demo-worker2?" | sort | uniq -c
+kubectl get pods -o wide --no-headers | awk '{print $7}' | sort | uniq -c
 kubectl get ingress
 ```
 
 ```
-      7 demo-worker
-     10 demo-worker2
+      9 demo-worker
+      8 demo-worker2
 NAME                         CLASS   HOSTS                              ADDRESS   PORTS   AGE
 my-otel-demo-frontendproxy   nginx   otel-demo-0.monlab.top             localhost 80
 my-otel-demo-otelcol         nginx   otel-demo-collector-0.monlab.top   localhost 80
@@ -448,4 +432,4 @@ kind delete cluster --name demo
 ```
 
 > [!NOTE]
-> `kind delete cluster --name demo` supprime uniquement le cluster de ce lab. Le nettoyage du contexte kubeconfig résiduel est optionnel : `kubectl config delete-context kind-demo` si besoin. Le CNAME `otel-demo-N` reste dans la zone DNS : il pointe vers `srv-N`, qui existe tant que le run Terraform n'est pas détruit.
+> `kind delete cluster --name demo` supprime uniquement le cluster de ce lab. Le nettoyage du contexte kubeconfig résiduel est optionnel : `kubectl config delete-context kind-demo` si besoin. Les CNAME `otel-demo-N` et `otel-demo-collector-N` restent dans la zone DNS : ils pointent vers `srv-N`, qui existe tant que le run Terraform n'est pas détruit.
