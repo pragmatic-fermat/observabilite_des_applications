@@ -112,7 +112,7 @@ docker compose up -d
 
 ### Interface de restitution (`Kibana`)
 
-Naviguons sur http://IP_srv:5601
+Naviguons sur `http://srv-N.<domain_name>:5601` (ou `http://IP_srv:5601`)
 
 Pendant plusieurs minutes vous aurez :
 ![kibana_wait](/img/kibana-wait.png)
@@ -142,7 +142,7 @@ Comparez la simplicité de recherche suivant le format, et la capacité de reche
 
 ```bash
 systemctl stop nginx.service
-docker compose down
+cd /home/elastic && docker compose down
 ```
 
 ## Export de logs depuis K8s
@@ -154,7 +154,7 @@ Pré-requis :
 - Créer un compte (gratuit) sur [Grafanalabs](https://grafana.com/)
 - Les outils `kubectl`, `helm` et `kind` sont déjà installés sur la VM `srv` à sa création
 
-Le cluster du lab tourne sur la VM `srv` elle-même, dans Docker, via `kind` : un control-plane et un worker, pour vérifier en fin de lab qu'un DaemonSet tourne bien sur chaque nœud. La partie précédente a consommé de la RAM avec Elastic et Kibana ; reprenons à vide avant de créer le cluster :
+Le cluster du lab tourne sur la VM `srv` elle-même, dans Docker, via `kind` : un control-plane et un worker, pour vérifier en fin de lab qu'un DaemonSet tourne bien sur chaque nœud. Si la stack Elastic et Kibana de la partie précédente tourne encore, arrêtons-la pour libérer la RAM :
 
 ```bash
 cd /home/elastic && docker compose down
@@ -164,11 +164,11 @@ Vérifions les outils :
 
 ```bash
 kind version
-kubectl version
+kubectl version --client
 helm version
 ```
 
-Créons le fichier de configuration du cluster. Le patch `taints: []` retire le taint que `kind` pose par défaut sur le control-plane : sans lui, les DaemonSets de la suite ne tourneraient que sur le worker. Le port 80 du control-plane est publié sur la VM en 8080, pour l'ingress du [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md) :
+Créons le fichier de configuration du cluster. Le patch `taints: []` retire le taint que `kind` pose par défaut sur le control-plane : sans lui, les DaemonSets de la suite ne tourneraient que sur le worker :
 
 ```bash
 cat <<EOF > /root/kind-logs.yaml
@@ -182,10 +182,6 @@ kubeadmConfigPatches:
     taints: []
 nodes:
   - role: control-plane
-    extraPortMappings:
-      - containerPort: 80
-        hostPort: 8080
-        protocol: TCP
   - role: worker
 EOF
 ```
@@ -224,9 +220,6 @@ logs-worker          Ready    <none>          2m      v1.37.0
 
 Pour note, une *cheat-sheet* des commandes kubectl est disponible [ici](https://kubernetes.io/fr/docs/reference/kubectl/cheatsheet/)
 
-> [!NOTE]
-> Ce cluster n'a pas d'ingress préinstallé, contrairement au cluster fourni jusqu'à présent. Le [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md) installera le sien à ce moment-là, en s'appuyant sur le port 8080 publié par le control-plane.
-
 ### Installation du HelmChart Grafana
 
 Dans le portail GrafanaLabs, déroulons la procédure d'attachement d'un cluster k8s
@@ -245,17 +238,12 @@ Avec ```Helm``` nous pouvons déployons la stack de monitoring (copier/coller de
 
 **Attention à bien vérifier que la valeur du TOKEN est insérée dans la ligne de commande !!**
 
-**Et à épingler la version du chart** : le portail génère ses valeurs pour la version du chart en cours chez Grafana. Sans `--version`, la chart évolue entre deux séances et les noms de DaemonSets comme les valeurs peuvent diverger de ce lab. Ajoutez la version au `helm upgrade` :
-
 ```
 helm repo add grafana https://grafana.github.io/helm-charts &&
   helm repo update &&
   helm upgrade --install --atomic --timeout 300s grafana-k8s-monitoring grafana/k8s-monitoring \
-  --version 4.6.2 \
 [..]
 ```
-
-Si le portail épinglait déjà une version dans la commande générée, c'est cette dernière qu'il faut garder : les valeurs collent alors à la chart demandée. Dans tous les cas, notez la version sur votre compte rendu de séance.
 
 Ce qui donne
 ```
