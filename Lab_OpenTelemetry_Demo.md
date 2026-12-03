@@ -13,9 +13,9 @@ Voici le chemin de la télémétrie défini dans `otel-values.yaml` :
 ```mermaid
 flowchart LR
   subgraph k8s["Cluster Kubernetes, chart opentelemetry-demo"]
-    FP["frontend-proxy et ingress nginx<br/>chemin /"]
+    FP["frontend-proxy<br/>HTTPRoute boutique, :8080"]
     SVCS["Services de la demo<br/>frontend, cart, checkout, catalog"]
-    COLL["opentelemetry-collector<br/>ingress /, :4318 (host collecteur)"]
+    COLL["opentelemetry-collector<br/>HTTPRoute collecteur, :4318"]
     FP -->|"requêtes HTTP"| SVCS
     SVCS -.->|"traces, métriques, logs OTLP"| COLL
     FP -.->|"traces du navigateur OTLP HTTP"| COLL
@@ -50,7 +50,7 @@ En supposant que nous venons de réaliser le [Lab Logs](/Lab_Logs.md), repartons
 kind delete cluster --name logs
 ```
 
-Créons le cluster. Le port 80 du control-plane est publié sur le port 8080 de la VM : c'est par là qu'entrera le trafic du navigateur, le port 80 et le 443 de la VM étant déjà occupés par Caddy (le terminal web) :
+Créons le cluster. Le port 30080 du control-plane est publié sur le port 8080 de la VM : c'est par là qu'entrera le trafic du navigateur, le port 80 et le 443 de la VM étant déjà occupés par Caddy (le terminal web). Le 30080 sera le NodePort du Gateway installé juste après : un NodePort répond sur tous les nœuds du cluster, il n'y a donc rien à épingler sur le control-plane :
 
 ```bash
 cat <<EOF > /root/kind-demo.yaml
@@ -60,7 +60,7 @@ name: demo
 nodes:
   - role: control-plane
     extraPortMappings:
-      - containerPort: 80
+      - containerPort: 30080
         hostPort: 8080
         protocol: TCP
   - role: worker
@@ -71,24 +71,35 @@ kind create cluster --name demo --config /root/kind-demo.yaml --wait 3m
 kubectl wait --for=condition=Ready nodes --all --timeout=120s
 ```
 
-Installons l'ingress `nginx`, et épinglons son controller sur le control-plane : c'est le nœud sur lequel `kind` publie le port 8080. Sans ce label, le controller peut se placer sur un worker, où personne n'écoute sur le port mappé. Le manifeste est épinglé sur la dernière version publiée : le projet `ingress-nginx` est archivé depuis mars 2026 et ne reçoit plus de mises à jour :
+Le trafic entrant passe par la [Gateway API](https://gateway-api.sigs.k8s.io/), qui succède à l'API Ingress (le projet `ingress-nginx` est archivé depuis mars 2026). Il faut deux briques : les CRD de la Gateway API, puis une implémentation. Nous prenons [NGINX Gateway Fabric](https://docs.nginx.com/nginx-gateway-fabric/), en version 2.9.1, qui attend les CRD en v1.7.0 :
 
 ```bash
-kubectl label node demo-control-plane ingress-ready=true
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
-kubectl -n ingress-nginx patch deploy ingress-nginx-controller -p '{"spec":{"template":{"spec":{"nodeSelector":{"kubernetes.io/os":"linux","ingress-ready":"true"}}}}}'
-kubectl -n ingress-nginx wait --for=condition=Ready pod -l app.kubernetes.io/component=controller --timeout=180s
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+
+helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --version 2.9.1 \
+  --create-namespace -n nginx-gateway \
+  --set nginx.service.type=NodePort \
+  --set 'nginx.service.nodePorts[0].port=30080' \
+  --set 'nginx.service.nodePorts[0].listenerPort=80' \
+  --set nginx.service.externalTrafficPolicy=Cluster
+
+kubectl -n nginx-gateway wait --for=condition=Available deploy --all --timeout=180s
 ```
 
-Vérifions que l'ingressClass est bien installée :
+Les options `nodePorts` attachent le listener HTTP (port 80) du futur Gateway au NodePort 30080, celui que kind publie sur le 8080 de la VM.
+
+> [!IMPORTANT]
+> `externalTrafficPolicy=Cluster` est indispensable ici. Avec la valeur par défaut du chart (`Local`), le NodePort ne répond que sur le nœud qui héberge le pod NGINX, en général un worker : le trafic publié par kind sur le control-plane resterait sans réponse.
+
+Vérifions que la GatewayClass est bien acceptée :
 
 ```bash
-kubectl get ingressclass
+kubectl get gatewayclass
 ```
 On obtient :
 ```
-NAME    CONTROLLER             PARAMETERS   AGE
-nginx   k8s.io/ingress-nginx   <none>       1m
+NAME    CONTROLLER                                   ACCEPTED   AGE
+nginx   gateway.nginx.org/nginx-gateway-controller   True       11s
 ```
 
 Le FQDN du lab a été créé par Terraform au provisionnement de la VM : deux CNAME par groupe, qui pointent tous deux vers `srv-N.<domain_name>` (l'IP publique de la VM, sur laquelle kind publie le 8080). L'animateur vous indique simplement votre numéro N ; avec les variables de la VM :
@@ -122,17 +133,6 @@ components:
 
   frontendProxy:
     enabled: true
-    ingress:
-      enabled: true
-      ingressClassName: nginx
-      annotations: {}
-      hosts:
-      ## a personnaliser
-        - host: $FQDN
-          paths:
-            - path: /
-              pathType: Prefix
-              port: 8080
 
   frontend:
     enabled: true
@@ -172,18 +172,6 @@ jaeger:
   enabled: false
 
 opentelemetry-collector:
-  ingress:
-      enabled: true
-      ingressClassName: nginx
-      annotations: {}
-      hosts:
-      ## a personnaliser
-        - host: $FQDN_COLL
-          paths:
-            - path: /
-              pathType: Prefix
-              port: 4318
-
   config:
 
     extensions:
@@ -284,7 +272,55 @@ Grafana http://localhost:8080/grafana/
 Load Generator UI http://localhost:8080/loadgen/
 Jaeger UI http://localhost:8080/jaeger/ui/
 ```
-Pas besoin de port-forward : l'ingress publie la boutique sur le FQDN du lab, via le port 8080 publié par kind sur la VM, à l'adresse `http://$FQDN:8080/`. Les chemins `/grafana/`, `/loadgen/` et `/jaeger/ui/` cités par le chart répondent `503` ici : ces composants sont désactivés dans `otel-values.yaml`, la télémétrie étant consultée dans Grafana Cloud.
+Pas besoin de port-forward : nous allons publier la boutique et le collecteur via la Gateway API. Le chart ne sait pas générer de routes Gateway API pour ces deux services : on les écrit nous-mêmes. Un `Gateway` déclare le point d'entrée (listener HTTP sur le port 80, relié au NodePort 30080), et deux `HTTPRoute` aiguillent le trafic selon le header `Host` :
+
+```bash
+cat << EOF > gateway.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: otel-demo
+spec:
+  gatewayClassName: nginx
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: boutique
+spec:
+  parentRefs:
+    - name: otel-demo
+  hostnames:
+    - $FQDN
+  rules:
+    - backendRefs:
+        - name: my-otel-demo-frontendproxy
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: collecteur
+spec:
+  parentRefs:
+    - name: otel-demo
+  hostnames:
+    - $FQDN_COLL
+  rules:
+    - backendRefs:
+        - name: my-otel-demo-otelcol
+          port: 4318
+EOF
+
+kubectl apply -f gateway.yaml
+kubectl wait --for=condition=Programmed gateway/otel-demo --timeout=120s
+```
+
+La boutique est alors servie à l'adresse `http://$FQDN:8080/`. Les chemins `/grafana/`, `/loadgen/` et `/jaeger/ui/` cités par le chart répondent `503` ici : ces composants sont désactivés dans `otel-values.yaml`, la télémétrie étant consultée dans Grafana Cloud.
 
 La première ouverture peut prendre une à deux minutes le temps que les images des services soient tirées sur les deux workers.
 
@@ -292,23 +328,28 @@ Visiter la boutique (`http://$FQDN:8080/`) pour générer de l'activité :
 
 ![otl-demo](/img/otel-demo.png)
 
-Vérifions le déploiement : les pods de la démo se répartissent sur les deux workers (la répartition exacte varie d'une installation à l'autre), et l'ingress expose les deux routes (boutique et collecteur) :
+Vérifions le déploiement : les pods de la démo se répartissent sur les deux workers (la répartition exacte varie d'une installation à l'autre), et le Gateway expose les deux routes (boutique et collecteur) :
 
 ```bash
 kubectl get pods -o wide --no-headers | awk '{print $7}' | sort | uniq -c
-kubectl get ingress
+kubectl get gateway,httproute
 ```
 
 ```
-      9 demo-worker
-      8 demo-worker2
-NAME                         CLASS   HOSTS                              ADDRESS   PORTS   AGE
-my-otel-demo-frontendproxy   nginx   otel-demo-0.monlab.top             localhost 80
-my-otel-demo-otelcol         nginx   otel-demo-collector-0.monlab.top   localhost 80
+      7 demo-worker
+     11 demo-worker2
+NAME                                          CLASS   ADDRESS         PROGRAMMED   AGE
+gateway.gateway.networking.k8s.io/otel-demo   nginx   10.96.255.163   True         2m
+
+NAME                                             HOSTNAMES                              AGE
+httproute.gateway.networking.k8s.io/boutique     ["otel-demo-0.monlab.top"]             2m
+httproute.gateway.networking.k8s.io/collecteur   ["otel-demo-collector-0.monlab.top"]   2m
 ```
+
+Le compte inclut le pod NGINX créé par NGINX Gateway Fabric pour le Gateway `otel-demo`, dans le namespace `default`.
 
 > [!NOTE]
-> `ADDRESS: localhost` est normal sur kind : le FQDN pointe vers l'IP de la VM `srv`, et c'est `kind` qui publie le port 8080 du control-plane, sur lequel le controller ingress est épinglé. C'est aussi pourquoi la route boutique (`otel-demo-N`) et la route collecteur (`otel-demo-collector-N`) doivent être deux FQDN distincts : ils partagent le même port hôte, et c'est le header `Host` qui les différencie.
+> L'adresse du Gateway est une IP interne au cluster : le FQDN pointe vers l'IP de la VM `srv`, où `kind` publie le NodePort 30080 du control-plane sur le port 8080. C'est aussi pourquoi la route boutique (`otel-demo-N`) et la route collecteur (`otel-demo-collector-N`) doivent être deux FQDN distincts : ils partagent le même port hôte, et c'est le header `Host` qui les différencie.
 
 ## Analyse des traces
 
