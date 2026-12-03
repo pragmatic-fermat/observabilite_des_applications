@@ -147,6 +147,9 @@ runcmd:
   # Binaire kind epingle, pour le cluster du lab logs.
   - curl -fsSL https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 -o /usr/local/bin/kind
   - chmod +x /usr/local/bin/kind
+  # Binaire k9s epingle, pour naviguer dans le cluster des labs.
+  - curl -fsSL https://github.com/derailed/k9s/releases/download/v0.51.0/k9s_Linux_amd64.tar.gz -o /tmp/k9s.tar.gz
+  - tar xzf /tmp/k9s.tar.gz -C /usr/local/bin k9s && chmod +x /usr/local/bin/k9s
   - sed -i -E 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
   - sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
   - grep -q '^PermitRootLogin yes' /etc/ssh/sshd_config || echo 'PermitRootLogin yes' >> /etc/ssh/sshd_config

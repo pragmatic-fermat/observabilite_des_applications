@@ -38,6 +38,8 @@ Ce schéma ne montre que la différence de sens entre les deux modes. Je laisse 
 - [Datadog](#supervision-avec-datadog)
     - [Installation de l'agent Datadog](#installation-de-lagent-datadog)
     - [Récupération d'une métrique custom](#métrique-custom-dans-datadog)
+        - [Activer le performance schema pour Datadog](#activer-le-performance-schema-pour-datadog)
+        - [Configuration de l'agent Datadog](#configuration-de-lagent-datadog)
 
 
 # Les serveurs dédiés à la disposition de chaque participant.e
@@ -522,6 +524,53 @@ mysql -u root -pMyN3wP4ssw0rd -e "flush privileges;"
 
 **Note** : ce mot de passe est celui du lab, il figure aussi en clair dans la configuration de l'agent ci-dessous. Ne le réutilisez jamais en dehors de ce contexte.
 
+### Activer le performance schema pour Datadog
+
+Par défaut, MariaDB sur Ubuntu est livrée avec le performance schema **désactivé**. Or l'agent Datadog en a besoin pour la Database Monitoring : requêtes lentes, échantillons de requêtes et événements d'attente (wait events). Sans cela, la sortie de `datadog-agent check mysql` affiche trois warnings : `performance-schema-not-enabled`, `events-waits-current-not-enabled` et `events-statements-consumer-missing`.
+
+La variable `performance_schema` n'est pas modifiable au vol : elle se règle au démarrage du serveur. Ajoutons donc les réglages dans `/etc/mysql/mariadb.conf.d/50-server.cnf`, section `[mysqld]` :
+
+```bash
+sed -i "/^\[mysqld\]$/a\\
+performance_schema = ON\\
+max_digest_length = 4096\\
+performance_schema_max_digest_length = 4096\\
+performance-schema-consumer-events-statements-current = ON\\
+performance-schema-consumer-events-statements-history = ON\\
+performance-schema-consumer-events-statements-history-long = ON\\
+performance-schema-consumer-events-waits-current = ON\\
+" /etc/mysql/mariadb.conf.d/50-server.cnf
+
+systemctl restart mariadb
+```
+
+> [!NOTE]
+> La commande `sed` insère les lignes juste après `[mysqld]`. Vérifie le résultat avec `grep -A8 "^\[mysqld\]" /etc/mysql/mariadb.conf.d/50-server.cnf`. Le redémarrage est nécessaire pour `performance_schema` lui-même ; les consumers, eux, auraient pu être activés à chaud avec un `UPDATE performance_schema.setup_consumers SET ENABLED = 'YES' WHERE NAME LIKE 'events_statements%' ;` mais ils ne survivraient pas au prochain redémarrage.
+
+Vérifions ce que voit désormais le serveur :
+
+```bash
+mysql -u root -pMyN3wP4ssw0rd -e "SELECT @@performance_schema, @@max_digest_length; SELECT NAME, ENABLED FROM performance_schema.setup_consumers WHERE NAME LIKE 'events_statements%' OR NAME LIKE 'events_waits%' ORDER BY NAME;"
+```
+
+```
+@@performance_schema	@@max_digest_length
+1	4096
+NAME                    		ENABLED
+events_statements_current 	YES
+events_statements_history 	YES
+events_statements_history_long	YES
+events_waits_current      	YES
+```
+
+| Réglage | Rôle |
+|---|---|
+| `performance_schema = ON` | active le schéma de performance (requis) |
+| `max_digest_length` et `performance_schema_max_digest_length` | allongent l'empreinte des requêtes collectées, pour ne pas tronquer les requêtes longues (requis) |
+| `performance-schema-consumer-events-statements-current = ON` | échantillonnage des requêtes en cours (requis) |
+| `performance-schema-consumer-events-statements-history` et `-long` | historique des requêtes récentes, recommandé pour attraper les requêtes peu fréquentes |
+| `performance-schema-consumer-events-waits-current = ON` | collecte des événements d'attente (requis) |
+
 ### Configuration de l'agent Datadog
 
 Sur le serveur supervisé (i.e `clt`):
@@ -558,6 +607,9 @@ instances:
            type: gauge
 ```
 
+> [!NOTE]
+> L'option `dbm: true` active la Database Monitoring. C'est elle qui déclenche la collecte des échantillons de requêtes et des événements d'attente : elle ne fonctionne que si le performance schema et les consumers ont été activés comme au paragraphe précédent.
+
 Si vous souhaitez éviter l'édition du fichier, cette commande fera alors le travail :
 
 ```bash
@@ -571,28 +623,37 @@ Relancer l'agent datadog et vérifier que le plugin SQL est sans erreur :
 ```bash
 systemctl restart datadog-agent
 ```
+
 Lancer plusieurs fois l'outil de diagnostic jusqu'à ce que le paragraphe MySQL soit ok :
 
-```
-datadog-agent status | grep -A10 -i mysql 
+```bash
+datadog-agent status | grep -A10 -i mysql
 ```
 
 qui donne
 ```
-    mysql (12.5.1)
-    --------------
-      Instance ID: mysql:4bf5f516622ead61 [OK]
-      Configuration Source: file:/etc/datadog-agent/conf.d/mysql.d/conf.yaml
+    mysql (15.24.0)
+    ---------------
+      Instance ID: mysql:ddc64a87f586ba5a [OK]
+      Configuration Source: file:/etc/datadog-agent/conf.d/mysql.d/conf.yaml[0]
       Total Runs: 1
-      Metric Samples: Last Run: 69, Total: 69
+      Metric Samples: Last Run: 175, Total: 175
       Events: Last Run: 0, Total: 0
       Database Monitoring Metadata Samples: Last Run: 1, Total: 1
-      Service Checks: Last Run: 1, Total: 1
-      Average Execution Time : 533ms
-      Last Execution Date : 2024-08-07 06:09:51 UTC (1723010991000)
-      Last Successful Execution Date : 2024-08-07 06:09:51 UTC (1723010991000)
+      Service Checks: Last Run: 3, Total: 3
+      Average Execution Time : 40ms
+      Last Execution Date : 2026-12-03 13:56:18.662 UTC (1796306178662)
+      Last Successful Execution Date : 2026-12-03 13:56:18 UTC (1796306178000)
 
 ```
+
+Plus précisément, l'outil dédié au check doit terminer sans warning de performance schema :
+
+```bash
+datadog-agent check mysql
+```
+
+S'il reste des warnings (`performance-schema-not-enabled`, `events-waits-current-not-enabled`, `events-statements-consumer-missing`), reviens au paragraphe [Activer le performance schema pour Datadog](#activer-le-performance-schema-pour-datadog) : ils signifient que les consumers ne sont pas actifs ou n'ont pas survécu au redémarrage de MariaDB.
 
 Ensuite aller dans Datadog :
 - activer l'intégration MySQL

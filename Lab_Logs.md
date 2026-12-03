@@ -36,7 +36,7 @@ Ce schéma ne montre que le trajet des logs sur `srv`. Je laisse de côté le r�
 Le port 80 de la VM est déjà occupé par Caddy (le terminal web). Nous déplaçons donc `nginx` sur le port 8088, le redémarrons et générons quelques requêtes pour alimenter `access.log` et `error.log` :
 
 ```bash
-apt install -y nginx
+DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt install -y nginx
 sed -i "s/80 default_server/8088 default_server/g" /etc/nginx/sites-available/default
 systemctl restart nginx
 curl -s -o /dev/null http://127.0.0.1:8088/
