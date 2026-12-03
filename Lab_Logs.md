@@ -237,12 +237,17 @@ Avec ```Helm``` nous pouvons déployons la stack de monitoring (copier/coller de
 
 **Attention à bien vérifier que la valeur du TOKEN est insérée dans la ligne de commande !!**
 
+**Et à épingler la version du chart** : le portail génère ses valeurs pour la version du chart en cours chez Grafana. Sans `--version`, la chart évolue entre deux séances et les noms de DaemonSets comme les valeurs peuvent diverger de ce lab. Ajoutez la version au `helm upgrade` :
+
 ```
 helm repo add grafana https://grafana.github.io/helm-charts &&
   helm repo update &&
   helm upgrade --install --atomic --timeout 300s grafana-k8s-monitoring grafana/k8s-monitoring \
+  --version 4.6.2 \
 [..]
 ```
+
+Si le portail épinglait déjà une version dans la commande générée, c'est cette dernière qu'il faut garder : les valeurs collent alors à la chart demandée. Dans tous les cas, notez la version sur votre compte rendu de séance.
 
 Ce qui donne
 ```
