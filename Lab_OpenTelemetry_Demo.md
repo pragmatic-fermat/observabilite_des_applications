@@ -438,11 +438,10 @@ La ligne à modifier est celle qui va contenir ``` "defaultVariant": "on" ``` :
 ```
 
 > [!IMPORTANT]
-> Le changement du ConfigMap n'est **pas** repris à chaud par cette version du chart (flagd v0.10.1 surveille le fichier, et le remplacement de symlink du volume ConfigMap n'est pas détecté). Il faut redémarrer le pod `flagd` pour qu'il relise la configuration :
+> Le kubelet synchronise les volumes ConfigMap une fois par minute environ (`syncFrequency`). Attendez une soixantaine de secondes pour que le fichier monté dans le pod `flagd` soit mis à jour : `flagd` détecte alors le changement et notifie `ProductCatalog` via son flux gRPC. Ne redémarrez **pas** le pod `flagd`, car cela couperait le flux gRPC ouvert par `ProductCatalog` au démarrage.
 
 ```bash
-kubectl rollout restart deploy/my-otel-demo-flagd
-kubectl rollout status deploy/my-otel-demo-flagd --timeout=120s
+sleep 60
 ```
 
 L'application est alors effective :
