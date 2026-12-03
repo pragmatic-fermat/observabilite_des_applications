@@ -118,6 +118,29 @@ resource "digitalocean_record" "srv_dns" {
   ttl = 60
 }
 
+# FQDN du lab Demo OpenTelemetry : deux CNAME vers srv-N. La boutique et le
+# recepteur OTLP partagent le port 8080 publie par kind sur srv-N ; c'est le
+# header Host qui les differencie, d'ou deux noms distincts.
+resource "digitalocean_record" "otel_demo_dns" {
+  count  = var.group_count
+  domain = var.domain_name
+  type   = "CNAME"
+  name   = "otel-demo-${count.index}"
+  value  = "srv-${count.index}.${var.domain_name}."
+  # TTL court : les machines sont ephemeres.
+  ttl = 60
+}
+
+resource "digitalocean_record" "otel_demo_collector_dns" {
+  count  = var.group_count
+  domain = var.domain_name
+  type   = "CNAME"
+  name   = "otel-demo-collector-${count.index}"
+  value  = "srv-${count.index}.${var.domain_name}."
+  # TTL court : les machines sont ephemeres.
+  ttl = 60
+}
+
 resource "digitalocean_project" "training" {
   name        = "training"
   description = "Projet"
