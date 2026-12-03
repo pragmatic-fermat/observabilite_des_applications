@@ -164,6 +164,9 @@ runcmd:
   - curl -fsSL https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 -o /usr/local/bin/ttyd
   - chmod +x /usr/local/bin/ttyd
   - systemctl enable --now ttyd
+  # Binaire k9s epingle, pour naviguer dans le cluster des labs.
+  - curl -fsSL https://github.com/derailed/k9s/releases/download/v0.51.0/k9s_Linux_amd64.tar.gz -o /tmp/k9s.tar.gz
+  - tar xzf /tmp/k9s.tar.gz -C /usr/local/bin k9s && chmod +x /usr/local/bin/k9s
 ## DB data
   - cd /home && wget "https://github.com/pragmatic-fermat/observabilite_des_applications/raw/refs/heads/main/data/mysqlsampledatabase.zip" && unzip /home/mysqlsampledatabase.zip
 ## asdf  
