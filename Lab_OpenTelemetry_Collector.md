@@ -24,7 +24,7 @@
 
 Ce lab se déroule sur les deux machines du groupe, `clt-N` et `srv-N`, où N est votre numéro de groupe. Vous travaillez depuis le terminal web de `clt-N`, dans `/root`. Les commandes destinées à `srv-N` passent par SSH depuis `clt-N` : la clé de `root` y donne accès sans mot de passe.
 
-Aucun prérequis : le cloud-init qui a préparé les machines a déjà installé Docker, la clé SSH et les variables d'environnement. Le dépôt n'est pas cloné sur les VM, tout ce que le lab utilise est écrit par les commandes ci-dessous.
+Aucun prérequis : le cloud-init qui a préparé les machines a déjà installé Docker, `jq`, la clé SSH et les variables d'environnement. `jq` sert plus bas à lire les réponses JSON de Jaeger ; sa présence est garantie par le provisioning, décrit dans `tf/README.md`. Le dépôt n'est pas cloné sur les VM, tout ce que le lab utilise est écrit par les commandes ci-dessous.
 
 ```bash
 echo $LAB_ID $LAB_DOMAIN $CLT_HOST $SRV_HOST
@@ -302,4 +302,21 @@ Les images Docker restent en cache, ce qui accélère une prochaine séance. Si 
 
 ## Extra
 
-À vous de jouer : ajoutez un processor `filter` qui écarte les spans nommés `okey-dokey-0`, puis vérifiez avec `docker logs otelcol 2>&1 | grep -c 'Span #'` que le nombre de spans envoyés à Jaeger a baissé. Le principe est le même que pour `attributes` : on change le pipeline, pas le générateur.
+À vous de jouer : ajoutez un processor `filter` qui écarte les spans nommés `okey-dokey-0`, puis vérifiez que le nombre de spans envoyés à Jaeger a baissé. Le principe est le même que pour `attributes` : on change le pipeline, pas le générateur.
+
+`docker logs` relit tous les messages conservés par le conteneur, y compris ceux des parties précédentes. Prenez un horodatage juste avant d'envoyer les traces, puis ne comptez que les logs postérieurs :
+
+```bash
+depuis=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+docker run --rm --network host \
+  ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.165.0 \
+  traces --otlp-endpoint localhost:4318 --otlp-http --otlp-insecure --rate 1 --traces 3 --service boutique
+sleep 4
+docker logs --since "$depuis" otelcol 2>&1 | grep -c 'Span #'
+```
+
+```text
+3
+```
+
+Trois traces produisent normalement six spans ; avec le filtre, il n'en reste que trois. Sans l'horodatage, `docker logs` aurait compté aussi les spans des essais précédents.
