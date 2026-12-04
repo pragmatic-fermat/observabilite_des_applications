@@ -315,7 +315,11 @@ spec:
         - name: my-otel-demo-otelcol
           port: 4318
 EOF
+```
 
+Appliquons le fichier et attendons que le Gateway et les deux routes soient prêts :
+
+```bash
 kubectl apply -f gateway.yaml
 kubectl wait --for=condition=Programmed gateway/otel-demo --timeout=120s
 for c in Accepted ResolvedRefs; do
