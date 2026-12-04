@@ -6,6 +6,10 @@ Les participants se connectent depuis des réseaux qui filtrent les ports : seul
 
 Le filtrage est côté réseau du participant, pas sur la VM : `ufw` y est désactivé, donc tous ces ports répondent bien localement. C'est bien l'accès depuis l'extérieur qu'il faut ramener sur 80 ou 443.
 
+> [!WARNING]
+>
+> Cette PR est preparatoire : elle ne deploie aucun service. Les CNAME existeront apres l'apply Terraform, mais les FQDN ne repondront qu'une fois Nginx installe et Caddy recharge sur chaque VM, comme decrit a la section Mise en oeuvre.
+
 # Contrainte
 
 Le port 443 de chaque VM est déjà occupé par Caddy, qui publie le terminal web `ttyd` en HTTPS avec un certificat Let's Encrypt. Le port 80 est également utilisé par Caddy, pour la redirection HTTP vers HTTPS et pour le challenge ACME HTTP-01. On ne peut donc pas faire écouter un nouveau service sur l'un de ces deux ports sans déplacer Caddy.
@@ -51,9 +55,9 @@ Les deux CNAME du lab Demo ont `cname: false` : ils existent déjà dans `main.t
 
 | FQDN | VM | Port du backend | Lab |
 |---|---|---|---|
-| `jaeger-N` | srv | 16686 | Collector OTel, Diag |
-| `prometheus-N` | srv | 9090 | Métriques, Diag |
-| `grafana-N` | srv | 3000 | Métriques, Diag |
+| `jaeger-N` | srv | 16686 | Collector OTel |
+| `prometheus-N` | srv | 9090 | Métriques |
+| `grafana-N` | srv | 3000 | Métriques |
 | `kibana-N` | srv | 5601 | Logs |
 | `consul-N` | srv | 8500 | ServiceDiscovery |
 | `otel-demo-N` | srv | 8080 | Demo OTel, CNAME existant |
@@ -86,7 +90,7 @@ Jaeger tourne sur `clt-N` dans Traces distribuées et sur `srv-N` dans Collector
 
 Trois labs essaient de binder le port 80 de la VM malgré Caddy : HAProxy dans ServiceDiscovery, podinfo sur `clt-N`, et l'ingress nginx de Traces distribuées dans un extrait de compose. Une fois Nginx sur ce port, ces labs devront passer par le FQDN qui leur est attribué, ou changer leur propre port publié.
 
-Le lab Diag ne fixe pas la machine sur laquelle il tourne : ses FQDN ne peuvent pas être décidés sans choisir une VM par défaut. Je les laisse hors de la liste pour cette PR.
+Le lab Diag ne fixe pas la machine sur laquelle il tourne : ses FQDN ne peuvent pas être décidés sans choisir une VM par défaut. Aucune entrée du JSON ne lui est donc associée. S'il est lance sur `clt-N`, ses interfaces Jaeger, Prometheus et Grafana restent sur des ports filtres : il faudra soit fixer la VM de ce lab, soit ajouter des FQDN dedies pointant vers `clt-N`.
 
 Les flux qui ne sont pas du HTTP ne passent pas par ce proxy : OTLP/gRPC, AMQP, les bases, et l'UDP de Consul et de l'agent Jaeger.
 
@@ -109,7 +113,27 @@ La PR ne modifie pas non plus les labs : remplacer `http://$SRV_HOST:16686` par 
 # Mise en œuvre
 
 1. Fusionner cette PR et appliquer le plan Terraform pour créer les CNAME, avec `TFE_PARALLELISM=1`.
-2. Déployer à la main les deux fichiers de configuration sur un groupe de test : générer les `nginx.conf` avec `render.py`, vérifier `nginx -t` et `caddy validate`, puis contrôler la redirection du terminal web vers 443, l'accès à Jaeger et l'accès à une application sur `clt-N`.
+2. Sur un groupe de test, basculer le port 80 de Caddy vers Nginx. Les cloud-init actuels n'installent pas Nginx et le Caddyfile en place occupe encore le port 80 : sans cette etape, les FQDN crees par Terraform ne repondent pas. Le depot n'est pas clone sur les VM, il faut d'abord y copier `config/reverse-proxy/Caddyfile`, `config/reverse-proxy/render.py` et `tf/reverse-proxy-apps.json` (par `scp` ou `wget` depuis GitHub).
+
+```bash
+# Sur chaque VM du groupe, en root. Les variables viennent de lab-env.sh.
+apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
+systemctl stop nginx    # l'installation a pu le lancer sur le 80 encore pris par Caddy
+
+# 1. Caddy quitte le port 80 et passe en TLS-ALPN-01.
+sed -e "s/clt-0/$(hostname)/g" -e "s/monlab.top/${LAB_DOMAIN}/g" \
+  Caddyfile > /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile
+systemctl reload caddy          # libere le port 80
+
+# 2. Nginx prend le port 80 (remplacer clt par srv sur srv-N).
+python3 render.py reverse-proxy-apps.json clt "$LAB_ID" "$LAB_DOMAIN" \
+  > /etc/nginx/nginx.conf
+nginx -t
+systemctl enable --now nginx
+```
+
+L'ordre compte : recharger Caddy avant de demarrer Nginx, sinon les deux services se disputent le port 80. Controler ensuite la redirection 301 du terminal web, l'acces a Jaeger et l'acces a une application sur `clt-N`.
 3. Modifier les labs pour utiliser les FQDN à la place des URL avec port.
 4. Lors d'une reconstruction planifiée, reporter les deux fichiers dans `tf/cloud-init-clt.yaml` et `tf/cloud-init-srv.yaml`, puis vérifier que le challenge TLS-ALPN-01 renouvelle bien le certificat.
 

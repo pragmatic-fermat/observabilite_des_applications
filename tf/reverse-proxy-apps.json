@@ -1,16 +1,86 @@
 {
-  "jaeger":               { "vm": "srv", "port": 16686, "cname": true,  "lab": "Collector OTel, Diag" },
-  "prometheus":           { "vm": "srv", "port": 9090,  "cname": true,  "lab": "Metriques, Diag" },
-  "grafana":              { "vm": "srv", "port": 3000,  "cname": true,  "lab": "Metriques, Diag" },
-  "kibana":               { "vm": "srv", "port": 5601,  "cname": true,  "lab": "Logs" },
-  "consul":               { "vm": "srv", "port": 8500,  "cname": true,  "lab": "ServiceDiscovery" },
-  "node-exporter":        { "vm": "clt", "port": 9100,  "cname": true,  "lab": "Metriques" },
-  "flask":                { "vm": "clt", "port": 5000,  "cname": true,  "lab": "Metriques" },
-  "python-metrics":       { "vm": "clt", "port": 8000,  "cname": true,  "lab": "Metriques" },
-  "messenger":            { "vm": "clt", "port": 4000,  "cname": true,  "lab": "Traces distribuees" },
-  "notifier":             { "vm": "clt", "port": 5000,  "cname": true,  "lab": "Traces distribuees" },
-  "traces-ingress":       { "vm": "clt", "port": 8080,  "cname": true,  "lab": "Traces distribuees" },
-  "jaeger-clt":           { "vm": "clt", "port": 16686, "cname": true,  "lab": "Traces distribuees" },
-  "otel-demo":            { "vm": "srv", "port": 8080,  "cname": false, "lab": "Demo OTel" },
-  "otel-demo-collector":  { "vm": "srv", "port": 8080,  "cname": false, "lab": "Demo OTel" }
+  "jaeger": {
+    "vm": "srv",
+    "port": 16686,
+    "cname": true,
+    "lab": "Collector OTel"
+  },
+  "prometheus": {
+    "vm": "srv",
+    "port": 9090,
+    "cname": true,
+    "lab": "Metriques"
+  },
+  "grafana": {
+    "vm": "srv",
+    "port": 3000,
+    "cname": true,
+    "lab": "Metriques"
+  },
+  "kibana": {
+    "vm": "srv",
+    "port": 5601,
+    "cname": true,
+    "lab": "Logs"
+  },
+  "consul": {
+    "vm": "srv",
+    "port": 8500,
+    "cname": true,
+    "lab": "ServiceDiscovery"
+  },
+  "node-exporter": {
+    "vm": "clt",
+    "port": 9100,
+    "cname": true,
+    "lab": "Metriques"
+  },
+  "flask": {
+    "vm": "clt",
+    "port": 5000,
+    "cname": true,
+    "lab": "Metriques"
+  },
+  "python-metrics": {
+    "vm": "clt",
+    "port": 8000,
+    "cname": true,
+    "lab": "Metriques"
+  },
+  "messenger": {
+    "vm": "clt",
+    "port": 4000,
+    "cname": true,
+    "lab": "Traces distribuees"
+  },
+  "notifier": {
+    "vm": "clt",
+    "port": 5000,
+    "cname": true,
+    "lab": "Traces distribuees"
+  },
+  "traces-ingress": {
+    "vm": "clt",
+    "port": 8080,
+    "cname": true,
+    "lab": "Traces distribuees"
+  },
+  "jaeger-clt": {
+    "vm": "clt",
+    "port": 16686,
+    "cname": true,
+    "lab": "Traces distribuees"
+  },
+  "otel-demo": {
+    "vm": "srv",
+    "port": 8080,
+    "cname": false,
+    "lab": "Demo OTel"
+  },
+  "otel-demo-collector": {
+    "vm": "srv",
+    "port": 8080,
+    "cname": false,
+    "lab": "Demo OTel"
+  }
 }
