@@ -1,5 +1,6 @@
 # Liste des Labs
 
+- [OpenTelemetry Collector](/Lab_OpenTelemetry_Collector.md)
 - [Service Discovery](/Lab_ServiceDiscovery.md)
 - [Métriques](/Lab_Metriques.md)
 - [Logs](/Lab_Logs.md)
@@ -44,7 +45,9 @@ flowchart LR
   TRA["Traces distribuées<br/>OpenTelemetry + Jaeger"]
   DEMO["Demo OpenTelemetry<br/>collecteur + Grafana Cloud"]
   DIAG["Diagnostiquer<br/>corrélation des signaux"]
+  COL["OpenTelemetry Collector<br/>premier pipeline"]
 
+  COL -.->|"première trace"| TRA
   SD -->|"notion de service et de backend dynamique"| MET
   MET -->|"métriques"| DIAG
   LOG -->|"logs"| DIAG
