@@ -37,7 +37,7 @@ MODELE_TERMINAL = """
   server {
     listen 80;
     server_name __FQDN__;
-    return 301 https://$host$request_uri;
+    return 301 https://__FQDN__$request_uri;
   }
 """
 

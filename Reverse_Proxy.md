@@ -39,7 +39,13 @@ flowchart LR
 
 Caddy conserve le port 443 et son certificat, mais il quitte le port 80 : son listener HTTP interne passe sur 8081 avec `http_port 8081`, et le renouvellement Let's Encrypt se fait par TLS-ALPN-01 sur 443 avec `disable_http_challenge`. Le port 80 devient disponible pour Nginx. Le terminal web reste exclusivement en HTTPS sur 443 : Nginx répond en 301 sur le port 80 pour ces deux FQDN. Les identifiants de la basic auth de `ttyd` ne transitent donc jamais en clair sur le réseau du participant, et Caddy continue de gérer directement les WebSockets.
 
-Le trafic des applications passe en HTTP clair sur le port 80. C'est une limite assumée pour un environnement de formation éphémère : aucune donnée sensible ne transite par ces interfaces. Une évolution possible est un certificat wildcard `*.monlab.top` obtenu par DNS-01 auprès de l'API DigitalOcean, qui permettrait de terminer le TLS sur 443 pour tous les FQDN.
+Le trafic des applications passe en HTTP clair sur le port 80. C'est une limite assumée pour un environnement de formation éphémère, mais elle ne vaut pas pour les identifiants.
+
+> [!WARNING]
+>
+> Les interfaces qui demandent une authentification voient leurs identifiants circuler en clair sur le port 80 : Grafana (`admin/admin` dans le lab Métriques), Kibana, Consul et toute application qui pose une basic auth. Le terminal web échappe à ce risque grace a la redirection 301 vers 443. Pour un usage réel, il faut terminer le TLS sur 443 avec un certificat wildcard, ou faire en sorte que ces interfaces ne demandent plus d'identifiants.
+
+Une évolution possible est un certificat wildcard `*.monlab.top` obtenu par DNS-01 auprès de l'API DigitalOcean, qui permettrait de terminer le TLS sur 443 pour tous les FQDN.
 
 ## Variante écartée
 
@@ -139,7 +145,7 @@ L'ordre compte : recharger Caddy avant de demarrer Nginx, sinon les deux service
 
 # Points ouverts
 
-- Le port 443 reste occupé par Caddy : si l'objectif devient de tout servir en HTTPS, il faut trancher entre un certificat wildcard partagé et le remplacement de Caddy par Nginx sur 443.
+- Le port 443 reste occupé par Caddy : si l'objectif devient de tout servir en HTTPS, il faut trancher entre un certificat wildcard partagé et le remplacement de Caddy par Nginx sur 443. C'est aussi ce qui lèverait le risque sur les identifiants en clair décrit plus haut.
 - Les backends qui ne tournent pas en permanence : un FQDN créé pour une application absente répondra en 502 tant que le lab correspondant n'est pas démarré. C'est le comportement attendu, à préciser dans chaque lab.
 - La redirection 301 impose un aller-retour au navigateur pour le terminal web, mais elle évite tout transport en clair des identifiants de la basic auth.
 - Le nombre de CNAME créés d'un seul coup : si le deadlock 422 réapparaît malgré `TFE_PARALLELISM=1`, il faudra étaler la création sur plusieurs runs ou réduire la liste aux applications réellement utilisées en séance.
