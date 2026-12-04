@@ -13,6 +13,10 @@ Pour chaque numero N de 0 a `group_count - 1` :
 - deux CNAME pour le lab Demo OpenTelemetry, `otel-demo-N` (la boutique) et `otel-demo-collector-N` (le recepteur OTLP), pointant tous deux vers `srv-N.<domain_name>` : le trafic entre par le port 8080 publie par kind sur `srv-N`, et c'est le header `Host` qui distingue les deux routes ;
 - un tag commun (`tag_name`) et un projet DigitalOcean `training` qui regroupe les droplets (les VPC ne sont pas assignables a un projet, ils restent en dehors).
 
+## Outils communs aux deux machines
+
+Les deux gabarits cloud-init installent `jq`, utilise par les labs pour lire les reponses JSON des API (Jaeger, Kubernetes, Grafana Cloud). Il est disponible des le premier terminal, sans installation supplementaire.
+
 ## Terminal web
 
 Chaque machine expose un terminal web sur `https://clt-N.<domaine>` et
