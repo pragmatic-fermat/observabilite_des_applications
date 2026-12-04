@@ -12,6 +12,7 @@ packages:
   - git
   - gnupg
   - net-tools
+  - jq
   - bind9-dnsutils
 write_files:
   ## Terminal web : ttyd ecoute en local, Caddy le publie en HTTPS sur
