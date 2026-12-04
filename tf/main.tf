@@ -98,6 +98,14 @@ resource "digitalocean_droplet" "srv" {
   })
 }
 
+# Les quatre familles d'enregistrements ecrivent dans la meme zone DNS.
+# L'API DigitalOcean renvoie parfois "422 Error 1213 (40001): Deadlock" quand
+# plusieurs requetes POST arrivent en parallele sur un meme domaine, et le
+# provider ne rejoue pas ce code d'erreur. Les dependances ci-dessous creent
+# les enregistrements famille par famille pour limiter les ecritures simultanees.
+# Le chainage des instances d'une meme famille (count) n'est pas exprimable en
+# HCL : il passe par TFE_PARALLELISM=1 dans le workspace Terraform Cloud, voir
+# tf/README.md.
 resource "digitalocean_record" "clt_dns" {
   count  = var.group_count
   domain = var.domain_name
@@ -116,6 +124,8 @@ resource "digitalocean_record" "srv_dns" {
   value  = digitalocean_droplet.srv[count.index].ipv4_address
   # TTL court : les machines sont ephemeres.
   ttl = 60
+
+  depends_on = [digitalocean_record.clt_dns]
 }
 
 # FQDN du lab Demo OpenTelemetry : deux CNAME vers srv-N. La boutique et le
@@ -129,6 +139,8 @@ resource "digitalocean_record" "otel_demo_dns" {
   value  = "srv-${count.index}.${var.domain_name}."
   # TTL court : les machines sont ephemeres.
   ttl = 60
+
+  depends_on = [digitalocean_record.srv_dns]
 }
 
 resource "digitalocean_record" "otel_demo_collector_dns" {
@@ -139,6 +151,8 @@ resource "digitalocean_record" "otel_demo_collector_dns" {
   value  = "srv-${count.index}.${var.domain_name}."
   # TTL court : les machines sont ephemeres.
   ttl = 60
+
+  depends_on = [digitalocean_record.otel_demo_dns]
 }
 
 resource "digitalocean_project" "training" {

@@ -90,10 +90,52 @@ travail Terraform. Definissez ensuite les variables dans le workspace :
 | `domain_name` | Terraform | Zone DNS DigitalOcean qui recoit les enregistrements |
 | `tag_name` | Terraform | Nom du tag applique aux droplets |
 | `group_count` | Terraform | Nombre d'environnements |
+| `TFE_PARALLELISM` | Environnement | `1`, pour serialiser les operations du run, voir ci-dessous |
 
 Les autres variables (`region_name`, `droplet_size`, `droplet_image`,
 `ssh_keys`, `vpc_base_range`) ont leur valeur dans `common.auto.tfvars`. Aucun
 secret ne doit etre ecrit dans ce dossier.
+
+## Enregistrements DNS et erreurs de deadlock
+
+Quand un run cree plusieurs groupes d'un coup, l'API DigitalOcean peut
+refuser la creation d'un enregistrement avec :
+
+```text
+Error: Failed to create record: POST https://api.digitalocean.com/v2/domains/<zone>/records: 422
+Error 1213 (40001): Deadlock found when trying to get lock; try restarting transaction
+```
+
+Les quatre familles d'enregistrements (`clt-N`, `srv-N`, `otel-demo-N` et
+`otel-demo-collector-N`) ecrivent dans la meme zone. Terraform lance jusqu'a
+10 operations en parallele par defaut, et le provider DigitalOcean ne rejoue
+pas les reponses 422 : sa logique de retry couvre les erreurs de connexion,
+les 429 et les 5xx. Le run s'arrete donc alors qu'une partie des
+enregistrements a deja ete creee.
+
+Deux mesures sont en place :
+
+1. Dans `main.tf`, les quatre ressources `digitalocean_record` sont reliees
+   par `depends_on`. Elles se creent famille par famille, ce qui reduit le
+   nombre d'ecritures simultanees dans la zone. Les instances d'une meme
+   famille utilisent `count` et restent paralleles entre elles : Terraform ne
+   permet pas de les chainer depuis le code.
+2. Dans le workspace HCP Terraform, la variable d'environnement
+   `TFE_PARALLELISM` reglee a `1` passe `-parallelism=1` au run et serialise
+   toutes les operations, y compris les instances d'une meme famille. C'est
+   le reglage qui traite la cause du deadlock. Le run est plus lent, mais il
+   ne depend plus de l'ordre d'arrivee des requetes. Si le workspace utilise
+   un agent Terraform Cloud, `TFE_PARALLELISM` n'est pas pris en charge :
+   utiliser `TF_CLI_ARGS_apply` avec la valeur `-parallelism=1`.
+
+Pour reprendre un run echoue, ajoutez la variable puis relancez le run.
+Terraform ne recree que les enregistrements absents de l'etat, et les
+droplets deja crees ne sont pas touches. Aucune destruction ni aucun
+remplacement n'est necessaire.
+
+Ces deux mesures ne modifient ni `user_data`, ni les attributs des droplets,
+ni la valeur des enregistrements DNS : un run qui les applique ne reconstruit
+pas les machines.
 
 ## Controle en local
 
