@@ -674,9 +674,12 @@ wget https://raw.githubusercontent.com/pragmatic-fermat/observabilite_des_applic
 
 On peut relancer avec ces fichiers modifiés
 ```
-# node --import ./new-messenger-tracing.mjs new-messenger-index.mjs 
-messenger_service listening on port 4000
+node --import ./new-messenger-tracing.mjs new-messenger-index.mjs
+```
 
+Le service affiche :
+```
+messenger_service listening on port 4000
 ```
 Coté Jaegger, un event (=log) apparait avec les attributs POST DATA
 
