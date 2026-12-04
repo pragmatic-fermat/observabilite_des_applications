@@ -145,13 +145,16 @@ docker run -d --name otelcol -p 4318:4318 \
   --config=/etc/otelcol/config.yaml
 ```
 
-Vérifiez que les deux conteneurs tournent :
+Le receiver met quelques secondes à écouter. Attendez, puis vérifiez que Jaeger répond et que les deux conteneurs tournent :
 
 ```bash
+sleep 8
+curl -s -o /dev/null -w "Jaeger : %{http_code}\n" "http://$SRV_HOST:16686/"
 docker ps --format "{{.Names}} {{.Status}}"
 ```
 
 ```text
+Jaeger : 200
 otelcol Up 6 seconds
 ```
 
@@ -189,7 +192,7 @@ docker logs otelcol 2>&1 | grep -c 'Span #'
 6
 ```
 
-Le détail d'un span se lit dans ces mêmes logs : son nom, sa durée, son `Trace ID` et ses attributs.
+Le détail d'un span se lit dans ces mêmes logs : son `Trace ID`, son nom et son identifiant de parent.
 
 ```bash
 docker logs otelcol 2>&1 | grep -A7 'Span #0' | head -8
@@ -264,6 +267,7 @@ docker run --rm -v ~/tp-collector/config.yaml:/etc/otelcol/config.yaml:ro \
   ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.165.0 \
   validate --config=/etc/otelcol/config.yaml
 docker restart otelcol
+sleep 6
 docker run --rm --network host \
   ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.165.0 \
   traces --otlp-endpoint localhost:4318 --otlp-http --otlp-insecure --rate 1 --traces 3 --service boutique
