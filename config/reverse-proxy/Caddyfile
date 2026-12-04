@@ -1,0 +1,20 @@
+# Caddyfile de reference pour une VM de groupe N.
+# Remplacer clt-0.monlab.top par ${clt_machine}.${lab_domain} sur clt-N,
+# ou ${srv_machine}.${lab_domain} sur srv-N, comme dans les cloud-init.
+#
+# http_port 8081 libere le port 80 pour le reverse proxy Nginx.
+# disable_http_challenge force le renouvellement Let's Encrypt par
+# TLS-ALPN-01 sur le port 443, que Caddy conserve.
+{
+  email webmaster@monlab.top
+  http_port 8081
+}
+
+https://clt-0.monlab.top {
+  tls {
+    issuer acme {
+      disable_http_challenge
+    }
+  }
+  reverse_proxy 127.0.0.1:7681
+}

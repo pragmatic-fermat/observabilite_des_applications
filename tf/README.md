@@ -11,6 +11,7 @@ Pour chaque numero N de 0 a `group_count - 1` :
 - un VPC `vpc-N` (plage `10.20.N.0/24`, decoupee depuis `vpc_base_range`) dans lequel sont places les deux droplets du groupe : les machines d'un meme groupe se voient sur le reseau prive, les groupes restent cloisonnes entre eux ;
 - deux enregistrements DNS `clt-N` et `srv-N` dans la zone `domain_name`, avec un TTL de 60 secondes adapte aux machines ephemeres ;
 - deux CNAME pour le lab Demo OpenTelemetry, `otel-demo-N` (la boutique) et `otel-demo-collector-N` (le recepteur OTLP), pointant tous deux vers `srv-N.<domain_name>` : le trafic entre par le port 8080 publie par kind sur `srv-N`, et c'est le header `Host` qui distingue les deux routes ;
+- les CNAME d'applications de `reverse-proxy-apps.json`, un par application et par groupe, qui pointent vers la VM qui heberge le backend : ils permettent d'acceder aux labs par le port 80 au lieu d'un port exotique (voir [Reverse_Proxy.md](../Reverse_Proxy.md)) ;
 - un tag commun (`tag_name`) et un projet DigitalOcean `training` qui regroupe les droplets (les VPC ne sont pas assignables a un projet, ils restent en dehors).
 
 ## Terminal web
@@ -24,6 +25,30 @@ Chaque machine expose un terminal web sur `https://clt-N.<domaine>` et
 
 Le binaire `ttyd` est epingle en version 1.7.7. Caddy est installe depuis son
 depot officiel, sans epinglage de version.
+
+## Acces par FQDN et reverse proxy
+
+Les reseaux des participants ne laissent passer que TCP 80 et TCP 443. Les
+applications des labs qui ecoutent sur d'autres ports (Jaeger 16686,
+Prometheus 9090, Grafana 3000, Kibana 5601, Consul 8500, les applications
+sur 4000, 5000, 8000 ou 8080) ne sont donc pas joignables directement depuis
+leur navigateur.
+
+Le document [Reverse_Proxy.md](../Reverse_Proxy.md) decrit l'architecture
+retenue : un reverse proxy Nginx sur le port 80 de chaque VM, qui route sur le
+FQDN demande, et Caddy qui conserve le 443 pour le terminal web.
+
+`reverse-proxy-apps.json` est la source unique des FQDN : `main.tf` y lit la
+liste pour creer les CNAME, et `config/reverse-proxy/render.py` y lit les
+memes entrees pour generer les blocs `server` de Nginx. Pour chaque groupe N,
+le participant ouvre `http://<application>-N.<domain_name>/` au lieu de
+`http://<machine>-N.<domain_name>:<port>/`. Les deux CNAME du lab Demo OTel
+sont reutilises, sans doublon.
+
+Cette configuration n'est pas encore integree aux cloud-init : le faire
+modifierait `user_data` et remplacerait les droplets au prochain apply. Elle
+est a reporter dans `cloud-init-clt.yaml` et `cloud-init-srv.yaml` lors d'une
+reconstruction planifiee. Les CNAME seuls ne declenchent aucun rebuild.
 
 ## Acces SSH entre clt-N et srv-N
 
@@ -106,8 +131,9 @@ Error: Failed to create record: POST https://api.digitalocean.com/v2/domains/<zo
 Error 1213 (40001): Deadlock found when trying to get lock; try restarting transaction
 ```
 
-Les quatre familles d'enregistrements (`clt-N`, `srv-N`, `otel-demo-N` et
-`otel-demo-collector-N`) ecrivent dans la meme zone. Terraform lance jusqu'a
+Les familles d'enregistrements (`clt-N`, `srv-N`, `otel-demo-N`,
+`otel-demo-collector-N` et les CNAME d'applications de
+`reverse-proxy-apps.json`) ecrivent dans la meme zone. Terraform lance jusqu'a
 10 operations en parallele par defaut, et le provider DigitalOcean ne rejoue
 pas les reponses 422 : sa logique de retry couvre les erreurs de connexion,
 les 429 et les 5xx. Le run s'arrete donc alors qu'une partie des

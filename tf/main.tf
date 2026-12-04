@@ -155,6 +155,36 @@ resource "digitalocean_record" "otel_demo_collector_dns" {
   depends_on = [digitalocean_record.otel_demo_dns]
 }
 
+# FQDN des applications exposees par le reverse proxy Nginx. La liste est
+# dans reverse-proxy-apps.json, partagee avec config/reverse-proxy/render.py :
+# une seule source pour les CNAME et les blocs server de Nginx.
+# cname = false : l'enregistrement existe deja plus haut (lab Demo OTel).
+locals {
+  reverse_proxy_apps = jsondecode(file("${path.module}/reverse-proxy-apps.json"))
+  reverse_proxy_new = {
+    for nom, app in local.reverse_proxy_apps : nom => app if app.cname
+  }
+}
+
+resource "digitalocean_record" "reverse_proxy_dns" {
+  for_each = {
+    for couple in setproduct(range(var.group_count), keys(local.reverse_proxy_new)) :
+    "${couple[1]}-${couple[0]}" => {
+      name   = "${couple[1]}-${couple[0]}"
+      target = "${local.reverse_proxy_new[couple[1]].vm}-${couple[0]}.${var.domain_name}."
+    }
+  }
+
+  domain = var.domain_name
+  type   = "CNAME"
+  name   = each.value.name
+  value  = each.value.target
+  # TTL court : les machines sont ephemeres.
+  ttl = 60
+
+  depends_on = [digitalocean_record.otel_demo_collector_dns]
+}
+
 resource "digitalocean_project" "training" {
   name        = "training"
   description = "Projet"

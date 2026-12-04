@@ -11,6 +11,8 @@
 
 **[Option]**: [Setup Github CodeSpace](/Setup_Github_CodeSpace.md)
 
+[Reverse proxy et accès par FQDN](/Reverse_Proxy.md)
+
 ## Machines du lab
 
 Chaque participant dispose de deux VM, `clt-N` et `srv-N`, avec N le numéro de groupe. Le domaine est fourni par la variable Terraform Cloud `domain_name` : les noms complets sont `clt-N.<domain_name>` et `srv-N.<domain_name>`. Sur les VM, les variables `CLT_HOST` et `SRV_HOST` contiennent ces noms complets, et les noms courts `clt-N` et `srv-N` sont résolus localement vers les mêmes adresses que les FQDN.
