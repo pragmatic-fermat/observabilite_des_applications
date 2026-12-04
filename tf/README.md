@@ -37,6 +37,8 @@ leur navigateur.
 Le document [Reverse_Proxy.md](../Reverse_Proxy.md) decrit l'architecture
 retenue : un reverse proxy Nginx sur le port 80 de chaque VM, qui route sur le
 FQDN demande, et Caddy qui conserve le 443 pour le terminal web.
+Les FQDN du terminal web sont rediriges en 301 du port 80 vers 443, pour que
+la basic auth de `ttyd` ne circule pas en clair.
 
 `reverse-proxy-apps.json` est la source unique des FQDN : `main.tf` y lit la
 liste pour creer les CNAME, et `config/reverse-proxy/render.py` y lit les
@@ -141,7 +143,7 @@ enregistrements a deja ete creee.
 
 Deux mesures sont en place :
 
-1. Dans `main.tf`, les quatre ressources `digitalocean_record` sont reliees
+1. Dans `main.tf`, les ressources `digitalocean_record` sont reliees
    par `depends_on`. Elles se creent famille par famille, ce qui reduit le
    nombre d'ecritures simultanees dans la zone. Les instances d'une meme
    famille utilisent `count` et restent paralleles entre elles : Terraform ne

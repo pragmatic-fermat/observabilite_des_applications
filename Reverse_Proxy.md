@@ -16,7 +16,7 @@ Deux labs constatent déjà cette occupation : `Lab_Logs.md:36` et `Lab_OpenTele
 
 Je propose un reverse proxy Nginx par VM, qui écoute sur le port 80 et route sur le FQDN demandé, c'est-à-dire sur le header `Host` :
 
-- `clt-N.<domain_name>` et `srv-N.<domain_name>` sont renvoyés vers Caddy en local sur 443, pour le terminal web ;
+- `clt-N.<domain_name>` et `srv-N.<domain_name>` sont redirigés en 301 vers Caddy sur 443, pour le terminal web ;
 - `<application>-N.<domain_name>` est renvoyé vers le backend local sur son port d'origine.
 
 ```mermaid
@@ -26,14 +26,14 @@ title: Un seul port publie, un routage par FQDN
 flowchart LR
   N(["Navigateur du participant<br/>reseau filtre : 80 et 443 seulement"]) -->|:80| NGX[["Nginx<br/>reverse proxy, :80"]]
   N -->|:443| CAD[["Caddy<br/>terminal web, :443"]]
-  NGX -->|"Host clt-N / srv-N"| CAD
+  NGX -.->|"301 vers :443"| CAD
   NGX -->|"Host jaeger-N"| J["Jaeger :16686"]
   NGX -->|"Host prometheus-N"| P["Prometheus :9090"]
   NGX -->|"Host flask-N"| A["Applications :4000, :5000, :8000"]
   CAD -->|:7681| TTYD[("ttyd")]
 ```
 
-Caddy conserve le port 443 et son certificat, mais il quitte le port 80 : son listener HTTP interne passe sur 8081 avec `http_port 8081`, et le renouvellement Let's Encrypt se fait par TLS-ALPN-01 sur 443 avec `disable_http_challenge`. Le port 80 devient disponible pour Nginx. Le terminal web reste joignable en HTTPS direct sur 443, et en HTTP sur 80 à travers Nginx, qui transmet les en-têtes `Upgrade` et `Connection` nécessaires aux WebSockets de `ttyd`.
+Caddy conserve le port 443 et son certificat, mais il quitte le port 80 : son listener HTTP interne passe sur 8081 avec `http_port 8081`, et le renouvellement Let's Encrypt se fait par TLS-ALPN-01 sur 443 avec `disable_http_challenge`. Le port 80 devient disponible pour Nginx. Le terminal web reste exclusivement en HTTPS sur 443 : Nginx répond en 301 sur le port 80 pour ces deux FQDN. Les identifiants de la basic auth de `ttyd` ne transitent donc jamais en clair sur le réseau du participant, et Caddy continue de gérer directement les WebSockets.
 
 Le trafic des applications passe en HTTP clair sur le port 80. C'est une limite assumée pour un environnement de formation éphémère : aucune donnée sensible ne transite par ces interfaces. Une évolution possible est un certificat wildcard `*.monlab.top` obtenu par DNS-01 auprès de l'API DigitalOcean, qui permettrait de terminer le TLS sur 443 pour tous les FQDN.
 
@@ -109,7 +109,7 @@ La PR ne modifie pas non plus les labs : remplacer `http://$SRV_HOST:16686` par 
 # Mise en œuvre
 
 1. Fusionner cette PR et appliquer le plan Terraform pour créer les CNAME, avec `TFE_PARALLELISM=1`.
-2. Déployer à la main les deux fichiers de configuration sur un groupe de test : générer les `nginx.conf` avec `render.py`, vérifier `nginx -t` et `caddy validate`, puis contrôler l'accès au terminal web, à Jaeger et à une application sur `clt-N`.
+2. Déployer à la main les deux fichiers de configuration sur un groupe de test : générer les `nginx.conf` avec `render.py`, vérifier `nginx -t` et `caddy validate`, puis contrôler la redirection du terminal web vers 443, l'accès à Jaeger et l'accès à une application sur `clt-N`.
 3. Modifier les labs pour utiliser les FQDN à la place des URL avec port.
 4. Lors d'une reconstruction planifiée, reporter les deux fichiers dans `tf/cloud-init-clt.yaml` et `tf/cloud-init-srv.yaml`, puis vérifier que le challenge TLS-ALPN-01 renouvelle bien le certificat.
 
@@ -117,5 +117,5 @@ La PR ne modifie pas non plus les labs : remplacer `http://$SRV_HOST:16686` par 
 
 - Le port 443 reste occupé par Caddy : si l'objectif devient de tout servir en HTTPS, il faut trancher entre un certificat wildcard partagé et le remplacement de Caddy par Nginx sur 443.
 - Les backends qui ne tournent pas en permanence : un FQDN créé pour une application absente répondra en 502 tant que le lab correspondant n'est pas démarré. C'est le comportement attendu, à préciser dans chaque lab.
-- Le terminal web en HTTP à travers Nginx ajoute un saut supplémentaire pour les WebSockets de `ttyd`. Il reste accessible en direct sur 443 si ce saut pose problème.
+- La redirection 301 impose un aller-retour au navigateur pour le terminal web, mais elle évite tout transport en clair des identifiants de la basic auth.
 - Le nombre de CNAME créés d'un seul coup : si le deadlock 422 réapparaît malgré `TFE_PARALLELISM=1`, il faudra étaler la création sur plusieurs runs ou réduire la liste aux applications réellement utilisées en séance.

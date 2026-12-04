@@ -32,20 +32,12 @@ MODELE_SERVEUR = """
 """
 
 MODELE_TERMINAL = """
-  # Terminal web : renvoi vers Caddy, qui garde le 443 et son certificat.
+  # Terminal web : redirection vers Caddy en HTTPS. La basic auth de ttyd ne
+  # doit jamais transiter en clair sur le port 80 du reseau du participant.
   server {
     listen 80;
     server_name __FQDN__;
-    location / {
-      proxy_pass https://127.0.0.1:443;
-      proxy_ssl_server_name on;
-      proxy_ssl_name $host;
-      proxy_ssl_verify off;
-      proxy_set_header Host $host;
-      proxy_http_version 1.1;
-      proxy_set_header Upgrade $http_upgrade;
-      proxy_set_header Connection $connection_upgrade;
-    }
+    return 301 https://$host$request_uri;
   }
 """
 
@@ -65,8 +57,7 @@ def main():
         sys.exit("La machine doit etre clt ou srv")
     apps = json.loads(pathlib.Path(fichier).read_text())
 
-    blocs = rendu(MODELE_TERMINAL, f"{vm}-{lab_id}.{domaine}", 443,
-                  "Terminal web ttyd via Caddy")
+    blocs = MODELE_TERMINAL.replace("__FQDN__", f"{vm}-{lab_id}.{domaine}")
     for nom, app in apps.items():
         if app["vm"] != vm:
             continue
