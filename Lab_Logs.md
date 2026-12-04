@@ -168,17 +168,17 @@ kubectl version --client
 helm version
 ```
 
-### Nettoyage des clusters kind résiduels
+### Nettoyage du cluster kind du lab
 
-Une machine réutilisée d'une séance à l'autre peut garder des clusters de la séance précédente. Chaque cluster consomme de la RAM et un port hôte : nettoyons tout ce qui traîne avant de créer le nôtre :
+Une machine réutilisée d'une séance à l'autre peut garder le cluster `logs` de la séance précédente, qui occupe de la RAM et le port de l'API server. Vérifions ce qui tourne, puis supprimons uniquement le cluster de ce lab :
 
 ```bash
 kind get clusters
-kind delete clusters
+kind delete cluster --name logs
 ```
 
 > [!NOTE]
-> `kind delete clusters` supprime tous les clusters, quel que soit leur nom : c'est ce qu'on veut ici, car un cluster résiduel d'un autre lab occuperait des ports et de la RAM.
+> `kind delete cluster --name logs` ne touche qu'au cluster du lab Logs. La VM `srv-N` héberge aussi le cluster `demo` du [Lab Demo Otel](/Lab_OpenTelemetry_Demo.md) : ne le supprimez pas ici. Si `kind get clusters` montre d'autres clusters d'une séance précédente, supprimez-les nommément (`kind delete cluster --name <nom>`) seulement après avoir vérifié qu'aucun autre lab n'est en cours.
 
 Créons le fichier de configuration du cluster. Le patch `taints: []` retire le taint que `kind` pose par défaut sur le control-plane : sans lui, les DaemonSets de la suite ne tourneraient que sur le worker :
 
@@ -337,7 +337,7 @@ grafana-cloud-node-exporter   2         2         2       2            2        
 ```bash
 helm uninstall grafana-cloud -n monitoring
 helm uninstall grafana-cloud-alloy -n monitoring
-kind delete clusters
+kind delete cluster --name logs
 ```
 
 La partie Elastic de la première moitié du lab se remonte avec `docker compose down` depuis `/home/elastic` (déjà fait en début de partie Kubernetes).
